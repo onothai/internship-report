@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- ยังไม่ให้เว็บค้นหาเก็บหน้านี้ เพราะมีชื่อจริงของรุ่นพี่ ลบบรรทัดถัดไปเมื่อได้รับอนุญาตครบแล้ว -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light">
+  <title>Internship Report | ที่ฝึกงานของรุ่นพี่</title>
+  <meta name="description" content="ที่ฝึกงานของรุ่นพี่ สาขาเทคโนโลยีดิจิทัลเพื่อธุรกิจ มหาวิทยาลัยศิลปากร ค้นหาได้ว่าแต่ละที่มีใครไป ทำอะไร และติดต่อทางไหน">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&amp;family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;display=swap">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+
+<!-- data-contact: ใส่อีเมลผู้ดูแลเว็บ แล้วจะขึ้นในหน้าเกี่ยวกับข้อมูล -->
+<body data-contact="">
+  <a class="skip" href="#main">ข้ามไปที่เนื้อหา</a>
+
+  <header class="site-head">
+    <div class="wrap">
+      <a class="brand" href="#/">
+        <img src="assets/mark.svg" alt="" width="32" height="32">
+        <span>
+          <b>Internship Report</b>
+          <small>ที่ฝึกงานของรุ่นพี่ <span>ดิจิทัลเพื่อธุรกิจ ศิลปากร</span></small>
+        </span>
+      </a>
+      <button class="btn menu-btn" type="button" aria-expanded="false" aria-controls="nav">เมนู</button>
+      <nav class="nav" id="nav" aria-label="เมนูหลัก">
+        <a href="#/" data-page="">ภาพรวม</a>
+        <a href="#/places" data-page="places">ที่ฝึกงาน</a>
+        <a href="#/people" data-page="people">รุ่นพี่</a>
+        <a href="#/saved" data-page="saved">ที่บันทึกไว้ <span class="nav-n" data-saved-count hidden></span></a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="problems" id="problems" role="alert" hidden></div>
+
+  <main id="main">
+    <!-- ข้อความนี้ถูกแทนที่ทันทีที่ app.js ทำงาน จะเห็นเฉพาะตอนที่ไฟล์โหลดไม่ครบ -->
+    <div class="wrap page waiting">
+      <h1>กำลังโหลดข้อมูล</h1>
+      <p class="lead">ถ้าหน้านี้ค้างอยู่ แปลว่าไฟล์ข้อมูลไม่ได้โหลด ถ้าได้มาเป็นไฟล์ zip ให้แตกไฟล์ทั้งโฟลเดอร์ก่อน แล้วเปิด index.html ด้วย Chrome, Edge, Firefox หรือ Safari</p>
+    </div>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap">
+      <p>ข้อมูลจากนักศึกษาที่ไปฝึกงาน สาขาเทคโนโลยีดิจิทัลเพื่อธุรกิจ คณะเทคโนโลยีสารสนเทศและการสื่อสาร มหาวิทยาลัยศิลปากร
+        <span data-missed hidden>ตอนนี้ต่อฐานข้อมูลไม่ได้ รุ่นพี่ที่เพิ่งเพิ่มเข้ามาอาจยังไม่ขึ้น</span></p>
+      <nav aria-label="เมนูท้ายหน้า">
+        <a href="#/places">ที่ฝึกงาน</a>
+        <a href="#/people">รุ่นพี่</a>
+        <a href="#/saved">ที่บันทึกไว้</a>
+        <a href="#/about">เกี่ยวกับข้อมูล</a>
+        <a href="form.html">กรอกข้อมูลฝึกงานของคุณ</a>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- ข้อมูล: เพิ่มรุ่นใหม่ด้วยการเพิ่มบรรทัด people-xx.js ตรงนี้ และใน review.html -->
+  <script src="data/places.js"></script>
+  <script src="data/people-63.js"></script>
+  <script src="data/people-64.js"></script>
+  <script src="data/people-65.js"></script>
+  <script src="data/people-66.js"></script>
+  <!-- ชื่อและช่องทางที่ยังไม่ได้ขออนุญาต: มีเฉพาะในเครื่องผู้ดูแล เว็บออนไลน์ไม่มีไฟล์นี้ -->
+  <script src="data/private.js"></script>
+  <!-- รูปพอร์ตเต็ม: เว็บออนไลน์ไม่มีไฟล์นี้ เพราะในรูปมีข้อมูลส่วนตัว ส่วนอื่นใช้ได้ตามปกติ -->
+  <script src="port/index.js"></script>
+  <script src="assets/shared.js"></script>
+  <!-- ฐานข้อมูล: ถ้า supabase.js เว้นว่าง เว็บใช้เฉพาะไฟล์ด้านบน -->
+  <script src="data/supabase.js"></script>
+  <script src="assets/db.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

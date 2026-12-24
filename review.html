@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light">
+  <title>ตรวจข้อมูล | Internship Report</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&amp;family=IBM+Plex+Sans+Thai:wght@400;500;600&amp;display=swap">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+
+<!-- หน้าของผู้ดูแล ใครเปิดก็เห็นหน้านี้ แต่ต้องล็อกอินก่อนถึงจะเห็นคำตอบ (สิทธิ์กำหนดไว้ที่ฐานข้อมูล)
+     data-cohort: รุ่นที่กำลังตรวจ ใช้เฉพาะตอนที่ไม่มีฐานข้อมูล ถ้ามี หน้านี้แสดงคำตอบของทุกรุ่น -->
+<body data-cohort="66">
+  <a class="skip" href="#review-page">ข้ามไปที่เนื้อหา</a>
+
+  <header class="site-head">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <img src="assets/mark.svg" alt="" width="32" height="32">
+        <span>
+          <b>Internship Report</b>
+          <small>หน้าตรวจของผู้ดูแล</small>
+        </span>
+      </a>
+    </div>
+  </header>
+
+  <main class="wrap page" id="review-page">
+    <!-- ข้อความนี้ถูกแทนที่ทันทีที่ review.js ทำงาน จะเห็นเฉพาะตอนที่ไฟล์โหลดไม่ครบ -->
+    <h1>กำลังโหลด</h1>
+    <p class="lead">ถ้าหน้านี้ค้างอยู่ แปลว่าไฟล์ในโฟลเดอร์ data หรือ assets โหลดไม่ครบ</p>
+  </main>
+
+  <!-- ต้องโหลดไฟล์รุ่นชุดเดียวกับ index.html จะได้รู้ว่าใครอยู่ในเว็บแล้ว -->
+  <script src="data/places.js"></script>
+  <script src="data/people-63.js"></script>
+  <script src="data/people-64.js"></script>
+  <script src="data/people-65.js"></script>
+  <script src="data/people-66.js"></script>
+  <script src="port/index.js"></script>
+  <script src="assets/shared.js"></script>
+  <!-- ฐานข้อมูล: ถ้า supabase.js เว้นว่าง หน้านี้ทำงานแบบวางข้อความแล้วดาวน์โหลดไฟล์ -->
+  <script src="data/supabase.js"></script>
+  <script src="assets/db.js"></script>
+  <script src="assets/form.js"></script>
+  <script src="assets/review.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# ข้อมูลส่วนตัวที่ยังไม่ได้ขออนุญาตเจ้าของ ห้ามขึ้นออนไลน์
+/data/private.js
+/port/index.js
+/port/63/
+/port/64/
+/port/65/
+*.pdf
+
+# ไฟล์ของเครื่อง
+.DS_Store
+Thumbs.db
+desktop.ini
