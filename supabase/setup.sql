@@ -73,11 +73,11 @@ create trigger limit_answers before insert on public.answers for each row execut
 
 
 /* ---------- ผู้ดูแล ----------
-   บัญชีแรกใน Authentication > Users เป็นผู้ดูแลให้เอง   ถ้าจะเพิ่มคนที่สอง ให้สร้างบัญชีก่อน แล้วรันบรรทัดนี้
+   บัญชีแรกที่ยืนยันอีเมลแล้วใน Authentication > Users เป็นผู้ดูแลให้เอง   ถ้าจะเพิ่มคนที่สอง ให้สร้างบัญชีก่อน แล้วรันบรรทัดนี้
    insert into public.admins select id from auth.users where email = 'อีเมลของคนนั้น'; */
 
 insert into public.admins (user_id)
-select id from auth.users where not exists (select 1 from public.admins) order by created_at limit 1;
+select id from auth.users where email_confirmed_at is not null and not exists (select 1 from public.admins) order by created_at limit 1;
 
 notify pgrst, 'reload schema';
 
