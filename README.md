@@ -20,7 +20,7 @@
 | ชื่อรุ่นพี่และช่องทางติดต่อที่ยังไม่ได้ขออนุญาต | ไม่ได้ | ได้ | ได้ |
 | คำตอบที่รอตรวจ แก้ ลบ และนำขึ้นเว็บ | ไม่ได้ | ไม่ได้ | ได้ |
 
-- **เข้าสู่ระบบ** ใช้บัญชี Google ของมหาวิทยาลัย เว็บได้แค่อีเมล ไม่เห็นรหัสผ่าน ทุกคนที่มีอีเมล @silpakorn.edu และมีลิงก์เข้าดูได้ ไม่ใช่เฉพาะสาขาเรา
+- **เข้าสู่ระบบ** ใช้บัญชี Google ของมหาวิทยาลัย Google จะพาไปหน้าล็อกอินของมหาวิทยาลัยก่อน ให้ใส่ SU IT account ตามปกติ เว็บได้แค่อีเมล ไม่เห็นรหัสผ่าน ทุกคนที่มีอีเมล @silpakorn.edu และมีลิงก์เข้าดูได้ ไม่ใช่เฉพาะสาขาเรา
 - **ส่งลิงก์ใน LINE** ใช้ `https://onothai.github.io/internship-report/?openExternalBrowser=1` LINE จะเปิดใน Chrome หรือ Safari ให้เลย เพราะ Google ไม่ให้เข้าสู่ระบบในหน้าต่างของ LINE
 - **ใครเข้ามาแล้วบ้าง** ดูได้ใน Supabase ที่ Authentication > Users ลบบัญชีได้จากที่นั่น แต่เจ้าของอีเมลเข้าใหม่ได้อีก
 - ผู้ดูแลใช้อีเมลกับรหัสผ่านที่หน้าตรวจ คนละแบบกับการเข้าสู่ระบบของสมาชิก
@@ -36,6 +36,7 @@
 | `index.html` | เว็บหลัก รวมหน้าเพิ่มข้อมูลและหน้าเข้าสู่ระบบ |
 | `review.html` | หน้าตรวจของผู้ดูแล |
 | `form.html` | ลิงก์ฟอร์มแบบเก่า พาไปหน้าเพิ่มข้อมูล |
+| `privacy.html` | เว็บเก็บอะไร ใครเห็น และขอลบอย่างไร Google ให้มีหน้านี้ ถ้าเว็บเก็บอะไรเพิ่ม ต้องแก้หน้านี้ด้วย |
 | `data/places.js` | ที่ฝึกงาน 61 แห่ง |
 | `data/people-63.js` ถึง `people-66.js` | รุ่นพี่แยกตามรุ่น |
 | `data/private.js` | ชื่อจริงและช่องทางที่ยังไม่ได้ขออนุญาต **มีเฉพาะในเครื่องผู้ดูแล** |
@@ -104,10 +105,12 @@ git push
 
 ### เข้าสู่ระบบด้วย Google
 
-1. เข้า [Google Auth Platform](https://console.cloud.google.com/auth/overview) ด้วยบัญชี Google ของผู้ดูแล สร้างโปรเจกต์ แล้วใส่ชื่อเว็บกับอีเมลติดต่อ คนที่เข้าสู่ระบบเห็นอีเมลนี้ได้
-2. ที่ Audience เลือก External แล้วกด Publish app ให้เป็น In production
+ตั้งไว้แล้วในโปรเจกต์ Internship Report ของบัญชี Google ผู้ดูแล ขั้นตอนนี้ใช้เมื่อต้องตั้งใหม่
+
+1. เข้า [Google Auth Platform](https://console.cloud.google.com/auth/overview) ด้วยบัญชี Google ของผู้ดูแล สร้างโปรเจกต์ ใส่ชื่อเว็บกับอีเมลติดต่อ แล้วเลือก External คนที่เข้าสู่ระบบเห็นอีเมลนี้ได้
+2. ที่ Branding ใส่ที่อยู่ของเว็บหลักและของ `privacy.html` เพิ่มโดเมน `onothai.github.io` แล้วบันทึก จากนั้นไปที่ Audience กด Publish app ให้เป็น In production ถ้าหน้า Branding ยังไม่ครบ ปุ่มนี้จะกดไม่ได้
 3. ที่ Clients สร้าง client แบบ Web application ใส่ `https://onothai.github.io` ในช่อง Authorized JavaScript origins และ `https://onothai.github.io/internship-report/` ในช่อง Authorized redirect URIs ต้องตรงทุกตัวรวมถึง / ท้ายสุด
-4. คัดลอก Client ID ไปใส่ใน Supabase ที่ Authentication > Sign In / Providers > Google แล้วเปิดใช้ และใส่ใน `data/supabase.js` ช่อง `google`
+4. คัดลอก Client ID ไปใส่ใน Supabase ที่ Authentication > Sign In / Providers > Google แล้วเปิดใช้ และใส่ใน `data/supabase.js` ช่อง `google` ไม่ต้องใช้ Client secret
 5. เปิด Allow new users to sign up ใน Supabase ไว้ ไม่อย่างนั้นคนใหม่เข้าไม่ได้ บัญชีที่สมัครด้วยวิธีอื่นหรืออีเมลอื่นดูได้เท่าผู้เยี่ยมชม
 
 ถ้าย้ายเว็บไปที่อยู่ใหม่ ต้องเพิ่มที่อยู่นั้นในข้อ 3 ด้วย

@@ -4,6 +4,6 @@
 window.SUPABASE = {
   url: "https://soqtfanutuuhklqqtqvr.supabase.co", // Project URL
   key: "sb_publishable_OWLtl6ZcmKNfeqKekkX5DA_YoqkKSiK", // Publishable key ขึ้นต้นด้วย sb_publishable_
-  google: "", // Client ID ของ Google ลงท้ายด้วย .apps.googleusercontent.com   เว้นว่างไว้ ปุ่มเข้าสู่ระบบจะไม่ขึ้น
+  google: "1036976720350-35cctss2e9i7bhnaq5vndi843m1mb259.apps.googleusercontent.com", // Client ID ของ Google ลงท้ายด้วย .apps.googleusercontent.com   เว้นว่างไว้ ปุ่มเข้าสู่ระบบจะไม่ขึ้น
   mail: "silpakorn.edu" // อีเมลที่เข้าสู่ระบบได้   ถ้าเปลี่ยน ต้องเปลี่ยนใน supabase/setup.sql แล้วรันใหม่ด้วย
 };

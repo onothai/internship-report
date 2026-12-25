@@ -606,7 +606,7 @@ window.IR.db.ready(function () {
     const here = location.hash, open = `${location.pathname}?openExternalBrowser=1${here}`;
     const [button, hint] = inLine ? [`<a class="btn btn-main" href="${esc(open)}">${icon("out")}เปิดใน Chrome หรือ Safari</a>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของ LINE เปิดในเบราว์เซอร์ก่อนแล้วกดเข้าสู่ระบบที่นั่น"]
       : inApp ? [`<button class="btn btn-main" type="button" data-copy-link="${esc(here)}">${icon("copy")}<span>คัดลอกลิงก์</span></button>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของแอปนี้ คัดลอกลิงก์ไปเปิดใน Chrome หรือ Safari แล้วกดเข้าสู่ระบบที่นั่น"]
-      : [`<button class="btn google" type="button" data-google="${esc(back)}">${GOOGLE}ลงชื่อเข้าใช้ด้วย Google</button>`, `เลือกบัญชีที่ลงท้ายด้วย @${esc(DB.mail)} เว็บได้แค่อีเมลของคุณ ไม่เห็นรหัสผ่าน <a href="privacy.html">เว็บเก็บอะไรบ้าง</a>`];
+      : [`<button class="btn google" type="button" data-google="${esc(back)}">${GOOGLE}ลงชื่อเข้าใช้ด้วย Google</button>`, `ใช้บัญชี @${esc(DB.mail)} ถ้าขึ้นหน้าล็อกอินของมหาวิทยาลัย ให้ใส่ <span class="nb">SU IT account</span> ตามปกติ เว็บได้แค่อีเมลของคุณ ไม่เห็นรหัสผ่าน <a href="privacy.html">เว็บเก็บอะไรบ้าง</a>`];
     return `<div class="send sign"><p class="said is-bad" role="status" data-said-login>${esc(text)}</p><div class="send-row">${button}${extra || ""}</div><p class="hint">${hint}</p></div>`;
   }
 
