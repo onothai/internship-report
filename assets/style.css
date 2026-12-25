@@ -121,6 +121,12 @@ a:hover { color: var(--accent-hover); }
 .nav a:hover { color: var(--ink); border-color: var(--line-strong); }
 .nav a[aria-current] { color: var(--accent); border-color: var(--accent); }
 .nav-n { min-width: 24px; padding: 1px 7px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 14px; text-align: center; }
+.nav .btn { align-self: center; margin: 0 0 0 8px; padding: 8px 14px; border: 1px solid var(--line-strong); color: var(--ink); }
+.nav .btn:hover { border-color: var(--line-strong); }
+.nav .btn + .btn { margin-left: 4px; }
+.nav .btn[aria-current] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.nav .btn-main, .nav .btn-main[aria-current] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.nav .btn-main:hover { border-color: var(--accent-hover); background: var(--accent-hover); color: #fff; }
 .menu-btn { display: none; align-self: center; }
 
 .site-foot { border-top: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 400 15px/1.7 var(--ui); }
@@ -189,6 +195,7 @@ select {
 .hero-text .lead { font-size: 18px; }
 .hero-links { display: flex; flex-wrap: wrap; gap: 4px 24px; font: 500 16px/1.6 var(--ui); }
 .hero-links a { padding-block: 4px; }
+.hero-links .narrow { display: none; } /* จอแคบปุ่มเข้าสู่ระบบอยู่ในเมนู จึงมีลิงก์ตรงนี้ด้วย */
 .again { margin-top: 16px; padding-top: 24px; border-top: 1px solid var(--line-strong); }
 .again h2 { font-size: 18px; line-height: 1.5; }
 .again ul { margin-top: 8px; }
@@ -370,7 +377,20 @@ select {
 .port-link.is-locked { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 16px; padding: 8px 16px 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); text-align: left; }
 .port-link.is-locked:hover { border-color: var(--accent); }
 .gate { max-width: 420px; }
+.rec-add { margin-top: 24px; }
 .port-foot { display: grid; gap: 4px; margin-top: 24px; }
+
+/* เข้าสู่ระบบ   ปุ่ม Google ใช้สีและตัวอักษรตามที่ Google กำหนด */
+.google { gap: 12px; border-color: #747775; color: #1f1f1f; }
+.google:hover { background: #f8fafd; color: #1f1f1f; }
+.sees { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line-strong); }
+.sees h2 { font-size: 23px; }
+.sees .rules { margin-block: 12px 20px; }
+.sees p { max-width: 62ch; color: var(--ink-2); }
+.other { margin-top: 32px; }
+.other summary { width: fit-content; padding-block: 8px; color: var(--accent); font: 500 16px/1.6 var(--ui); cursor: pointer; }
+.other .gate { margin-top: 12px; }
+.mail { overflow-wrap: anywhere; }
 
 .port-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 32px; margin-bottom: 24px; }
 .port-head .lead { margin-top: 4px; }
@@ -564,8 +584,21 @@ code { padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); fon
   .row .icon-btn { grid-row: 1 / span 2; grid-column: 4; margin-top: -8px; }
 }
 
-/* รายชื่อรุ่นพี่: จอแคบกว่านี้ตารางจะล้น จึงเปลี่ยนเป็นรายการ */
+@media (min-width: 960px) and (max-width: 1099px) {
+  .brand small span { display: none; }
+}
+
+/* จอแคบกว่านี้เมนูกับปุ่มไม่พอแถวเดียว จึงพับเมนู   รายชื่อรุ่นพี่เปลี่ยนจากตารางเป็นรายการ */
 @media (max-width: 959px) {
+  .site-head .wrap { flex-wrap: wrap; gap: 0 16px; min-height: 64px; }
+  .brand { flex: 1; min-width: 0; min-height: 64px; }
+  .menu-btn { display: inline-flex; }
+  .nav { display: none; flex-direction: column; width: 100%; padding-block: 8px 16px; border-top: 1px solid var(--line); gap: 0; }
+  .nav.open { display: flex; }
+  .nav a { min-height: 48px; margin: 0; padding: 0 12px; border-bottom: 0; border-left: 3px solid transparent; }
+  .nav .btn, .nav .btn + .btn { align-self: stretch; margin: 8px 0 0; padding: 8px 14px; border: 1px solid var(--line-strong); }
+  .nav .btn-main { border-color: var(--accent); }
+  .hero-links .narrow { display: inline; }
   .p-table thead { display: none; }
   .p-table, .p-table tbody { display: block; }
   .p-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding-block: 16px; border-bottom: 1px solid var(--line); }
@@ -595,13 +628,6 @@ code { padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); fon
 @media (max-width: 719px) {
   body { font-size: 16px; }
   .page { padding-block: 24px 56px; }
-
-  .site-head .wrap { flex-wrap: wrap; gap: 0 16px; min-height: 64px; }
-  .brand { flex: 1; min-width: 0; min-height: 64px; }
-  .menu-btn { display: inline-flex; }
-  .nav { display: none; flex-direction: column; width: 100%; padding-block: 8px 16px; border-top: 1px solid var(--line); gap: 0; }
-  .nav.open { display: flex; }
-  .nav a { min-height: 48px; margin: 0; padding: 0 12px; border-bottom: 0; border-left: 3px solid transparent; }
 
   .hero, .hero[data-many] { gap: 20px; }
 

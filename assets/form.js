@@ -1,5 +1,5 @@
 /* ฟอร์มข้อมูลฝึกงาน
-   form.html     รุ่นพี่กรอก แล้วส่งเข้าฐานข้อมูล หรือได้ข้อความไปส่งให้ผู้ดูแลเองถ้าไม่มีฐานข้อมูล
+   index.html    หน้าเพิ่มข้อมูล กรอกแล้วส่งเข้าฐานข้อมูล หรือได้ข้อความไปส่งให้ผู้ดูแลเองถ้าไม่มีฐานข้อมูล
    review.html   ผู้ดูแลแก้ด้วยช่องชุดเดียวกันก่อนนำขึ้นเว็บ (ส่วนของหน้านั้นอยู่ใน review.js) */
 (function () {
   "use strict";
@@ -385,38 +385,37 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  IR.form = { places: PLACES, addPlace, blank, used, clean, core, similar, personal, placeOf, toText, fromText, toPlace, toPerson, check, draw, label, copy, download };
+  IR.form = { places: PLACES, addPlace, blank, used, clean, core, similar, personal, placeOf, toText, fromText, toPlace, toPerson, check, draw, label, copy, download, mount };
 
 
-  /* ---------- หน้า form.html ---------- */
+  /* ---------- หน้าเพิ่มข้อมูลใน index.html ----------
+     page     ที่ที่จะวาดฟอร์ม          y   รุ่นที่กรอก
+     contact  อีเมลหรือ LINE ของผู้ดูแล   at  id ของที่ฝึกงาน ถ้ากดมาจากหน้าของที่นั้น */
 
-  const page = document.getElementById("form-page");
-  if (!page) return;
-  const y = Number(document.body.dataset.cohort), contact = (document.body.dataset.contact || "").trim(), KEY = `internship-report.form-${y}`;
-  const DB = IR.db.on; // มีฐานข้อมูล กดส่งแล้วเข้าเลย   ไม่มี จะได้ข้อความไปส่งเอง
-  IR.paint([y]);
-  document.title = `ฟอร์มข้อมูลฝึกงาน รหัส ${y} | Internship Report`;
-  if (DB) IR.db.places().then(list => list.forEach(addPlace), () => {}).then(open);
-  else open();
+  function mount(page, y, contact, at) {
+    const DB = IR.db.on, KEY = `internship-report.form-${y}`; // มีฐานข้อมูล กดส่งแล้วเข้าเลย   ไม่มี จะได้ข้อความไปส่งเอง
+    (window.PLACES || []).forEach(addPlace); // รวมที่ที่เพิ่งดึงมาจากฐานข้อมูล
 
-  // เก็บที่กรอกค้างไว้ในเบราว์เซอร์นี้ ยังไม่มีอะไรถูกส่งออกไป
-  function restore() {
-    const s = blank(y);
-    try {
-      const old = JSON.parse(localStorage.getItem(KEY)) || {};
-      Object.keys(s).forEach(k => { if (k !== "y" && typeof old[k] === typeof s[k] && Array.isArray(old[k]) === Array.isArray(s[k])) s[k] = old[k]; });
-    } catch (e) { /* ไม่มีของเก่าหรืออ่านไม่ได้ */ }
-    if (s.at !== "new" && !placeOf(s.at)) s.at = "";
-    if (s.show !== "yes") s.name = "";
-    return s;
-  }
-  function forget() { try { localStorage.removeItem(KEY); } catch (e) { /* ไม่เป็นไร */ } }
+    // เก็บที่กรอกค้างไว้ในเบราว์เซอร์นี้ ยังไม่มีอะไรถูกส่งออกไป
+    function restore() {
+      const s = blank(y);
+      try {
+        const old = JSON.parse(localStorage.getItem(KEY)) || {};
+        Object.keys(s).forEach(k => { if (k !== "y" && typeof old[k] === typeof s[k] && Array.isArray(old[k]) === Array.isArray(s[k])) s[k] = old[k]; });
+      } catch (e) { /* ไม่มีของเก่าหรืออ่านไม่ได้ */ }
+      if (s.at !== "new" && !placeOf(s.at)) s.at = "";
+      if (placeOf(at)) s.at = at;
+      if (s.show !== "yes") s.name = "";
+      return s;
+    }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* โหมดส่วนตัว ใช้ได้จนปิดหน้า */ } }
+    function forget() { try { localStorage.removeItem(KEY); } catch (e) { /* ไม่เป็นไร */ } }
 
-  function open() {
     let s = restore(), form, sending = false;
+    if (at) save();
     const filledIn = () => toText(s).split("\n").length > 2;
 
-    page.innerHTML = `<div class="page-head"><h1>เล่าที่ฝึกงานของคุณให้รุ่นน้อง</h1><p class="lead">สำหรับรหัส ${y} ข้อมูลจะขึ้นเว็บ Internship Report หลังผู้ดูแลตรวจแล้ว</p></div>
+    page.innerHTML = `<div class="page-head"><h1>เล่าที่ฝึกงานของคุณให้รุ่นน้อง</h1><p class="lead">สำหรับรหัส ${y} ข้อมูลจะขึ้นเว็บหลังผู้ดูแลตรวจแล้ว</p></div>
       <div data-ask><ul class="rules">
         <li>ต้องกรอกเฉพาะช่องที่มีป้าย <span class="need">ต้องกรอก</span> ช่องอื่นข้ามได้</li>
         <li>อย่าใส่รหัสนักศึกษา เบอร์โทร อีเมลส่วนตัว วันเกิด หรือเกรด</li>
@@ -435,7 +434,7 @@
 
     const calm = () => { wipe.textContent = "ล้างที่กรอกไว้"; delete wipe.dataset.sure; wipe.hidden = !filledIn(); };
     function changed() {
-      try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* โหมดส่วนตัว ใช้ได้จนปิดหน้า */ }
+      save();
       done.hidden = true;
       calm();
     }
@@ -491,7 +490,7 @@
     // how: copy = ไม่มีฐานข้อมูล ให้ส่งข้อความเอง   sent = เข้าฐานข้อมูลแล้ว   failed = ส่งเข้าฐานข้อมูลไม่ได้
     function showDone(how, why) {
       const text = toText(s), p = IR.readPerson(toPerson(s, 1), () => {}), at = s.at === "new" ? toPlace(s) : placeOf(s.at);
-      const who = contact ? `ผู้ดูแลที่ <b>${esc(contact)}</b>` : "คนที่ส่งฟอร์มนี้มาให้คุณ";
+      const who = contact ? `ผู้ดูแลที่ <b>${esc(contact)}</b>` : "คนที่ส่งลิงก์เว็บนี้ให้คุณ";
       const [title, tell] = {
         copy: ["ยังไม่ได้ส่ง เหลืออีกขั้นเดียว", `คัดลอกข้อความนี้ แล้วส่งให้${who} ทาง LINE หรืออีเมล`],
         failed: ["ยังส่งไม่สำเร็จ", `${esc(why)} ที่กรอกไว้ยังอยู่ครบ กดส่งอีกครั้ง หรือคัดลอกข้อความนี้ส่งให้${who} ทาง LINE หรืออีเมลแทน`],

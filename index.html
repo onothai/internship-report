@@ -15,8 +15,8 @@
   <link rel="stylesheet" href="assets/style.css">
 </head>
 
-<!-- data-contact: ใส่อีเมลผู้ดูแลเว็บ แล้วจะขึ้นในหน้าเกี่ยวกับข้อมูล -->
-<body data-contact="">
+<!-- data-cohort: รุ่นที่กำลังเปิดให้เพิ่มข้อมูล   data-contact: อีเมลหรือ LINE ของผู้ดูแล จะขึ้นในฟอร์มและหน้าเกี่ยวกับข้อมูล -->
+<body data-cohort="66" data-contact="">
   <a class="skip" href="#main">ข้ามไปที่เนื้อหา</a>
 
   <header class="site-head">
@@ -34,6 +34,8 @@
         <a href="#/places" data-page="places">ที่ฝึกงาน</a>
         <a href="#/people" data-page="people">รุ่นพี่</a>
         <a href="#/saved" data-page="saved">ที่บันทึกไว้ <span class="nav-n" data-saved-count hidden></span></a>
+        <a class="btn" href="#/add" data-page="add"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v10M4 9h10"/></svg>เพิ่มข้อมูล</a>
+        <a class="btn btn-main" href="#/login" data-page="login" data-account hidden></a>
       </nav>
     </div>
   </header>
@@ -57,7 +59,7 @@
         <a href="#/people">รุ่นพี่</a>
         <a href="#/saved">ที่บันทึกไว้</a>
         <a href="#/about">เกี่ยวกับข้อมูล</a>
-        <a href="form.html">กรอกข้อมูลฝึกงานของคุณ</a>
+        <a href="#/add">เพิ่มข้อมูลฝึกงานของคุณ</a>
       </nav>
     </div>
   </footer>
@@ -68,14 +70,15 @@
   <script src="data/people-64.js"></script>
   <script src="data/people-65.js"></script>
   <script src="data/people-66.js"></script>
-  <!-- ชื่อและช่องทางที่ยังไม่ได้ขออนุญาต: มีเฉพาะในเครื่องผู้ดูแล เว็บออนไลน์ไม่มีไฟล์นี้ -->
+  <!-- ชื่อและช่องทางที่ยังไม่ได้ขออนุญาต: มีเฉพาะในเครื่องผู้ดูแล เว็บออนไลน์ได้จากฐานข้อมูลเมื่อเข้าสู่ระบบ -->
   <script src="data/private.js"></script>
-  <!-- รูปพอร์ตในเครื่องผู้ดูแล: เว็บออนไลน์ไม่มีไฟล์นี้ และใช้รูปในฐานข้อมูลที่ต้องใส่รหัสแทน -->
+  <!-- รูปพอร์ตในเครื่องผู้ดูแล: เว็บออนไลน์ไม่มีไฟล์นี้ และใช้รูปในฐานข้อมูลที่ต้องเข้าสู่ระบบก่อนแทน -->
   <script src="port/index.js"></script>
   <script src="assets/shared.js"></script>
   <!-- ฐานข้อมูล: ถ้า supabase.js เว้นว่าง เว็บใช้เฉพาะไฟล์ด้านบน -->
   <script src="data/supabase.js"></script>
   <script src="assets/db.js"></script>
+  <script src="assets/form.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

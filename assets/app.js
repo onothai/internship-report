@@ -1,7 +1,7 @@
 /* Internship Report
    อ่านข้อมูลจาก data/places.js และ data/people-xx.js แล้ววาดทุกหน้า (คำและชิ้นส่วนที่ใช้ร่วมกับฟอร์มอยู่ใน shared.js)
    แต่ละหน้าแยกด้วยส่วนท้ายของลิงก์ เช่น #/places?field=dev หรือ #/place/pea
-   ถ้ามีฐานข้อมูล db.js จะดึงคนที่ขึ้นเว็บแล้วมารวมให้ก่อนเริ่ม */
+   ถ้ามีฐานข้อมูล db.js จะดึงคนที่ขึ้นเว็บแล้วมารวมให้ก่อนเริ่ม และเติมชื่อกับช่องทางให้ถ้าเข้าสู่ระบบอยู่ */
 window.IR.db.ready(function () {
   "use strict";
 
@@ -9,6 +9,9 @@ window.IR.db.ready(function () {
     FIELDS, VIA, TYPES, MONTHS_FULL, FACTS, esc, safeUrl, own, uniq, byThai, listTh, gap, fieldName, soft, fieldHtml, nameHtml, tally, norm, tokens, has,
     dateParts, span, period, effort, icon, cohort, placeLink, outLink, host, logo, contactValue, contactIcon, applied, source, portOf, record, facts
   } = window.IR, DB = window.IR.db;
+  const COHORT = Number(document.body.dataset.cohort), CONTACT = (document.body.dataset.contact || "").trim();
+  const guest = !!DB.google && !DB.who(); // เข้าสู่ระบบแล้วจะเห็นเพิ่ม
+  const nameless = p => !p.name && !p.form; // ชื่อมีแต่ยังไม่ได้ขออนุญาต   คนที่กรอกฟอร์มแล้วไม่มีชื่อคือเลือกไม่แสดงเอง
 
   const SORTS = { most: "คนไปมากที่สุด", latest: "รุ่นล่าสุดก่อน", name: "ชื่อ ก ถึง ฮ" };
   const PEOPLE_SORTS = { latest: "รุ่นล่าสุดก่อน", name: "ชื่อ ก ถึง ฮ", place: "ที่ฝึกงาน" };
@@ -16,7 +19,7 @@ window.IR.db.ready(function () {
 
   /* ---------- เตรียมข้อมูล และตรวจว่าใส่ถูก ---------- */
 
-  const problems = window.IR.db.fault ? [`data/supabase.js ${window.IR.db.fault}`] : [];
+  const problems = [DB.fault, DB.hint].filter(Boolean).map(t => `data/supabase.js ${t}`);
   const places = [];
   const placeById = new Map();
 
@@ -211,7 +214,7 @@ window.IR.db.ready(function () {
             ${icon("search")}<input type="search" name="q" aria-label="ค้นหาที่ฝึกงาน" placeholder="บริษัท ตำแหน่ง เครื่องมือ" autocomplete="off">
             <button class="btn btn-main" type="submit">ค้นหา</button>
           </form>
-          <p class="hero-links"><a href="#/places">ดูทั้ง ${places.length} แห่ง</a><a href="#/people">${named ? "ดูรายชื่อรุ่นพี่" : `ดูรุ่นพี่ทั้ง ${people.length} คน`}</a></p>
+          <p class="hero-links"><a href="#/places">ดูทั้ง ${places.length} แห่ง</a><a href="#/people">${named ? "ดูรายชื่อรุ่นพี่" : `ดูรุ่นพี่ทั้ง ${people.length} คน`}</a><a href="#/add">เพิ่มข้อมูลของคุณ</a>${guest ? '<a class="narrow" href="#/login">เข้าสู่ระบบดูพอร์ต</a>' : ""}</p>
           ${again.length ? `<section class="again"><h2>${soft(`มี ${again.length} แห่งที่รับเด็กสาขาเรา|มากกว่าหนึ่งรุ่น`)}</h2>
             <ul>${again.slice(0, 8).map(x => `<li>${logo(x)}${placeLink(x)}<span class="small">${cohortsOf(x.people)}</span></li>`).join("")}</ul>${again.length > 8 ? `<p class="small">และอีก ${again.length - 8} แห่ง</p>` : ""}</section>` : ""}
         </div>
@@ -265,7 +268,7 @@ window.IR.db.ready(function () {
       const spots = tally(list.filter(p => p.place).map(p => p.place));
       const best = spots.filter(s => s[1] === spots[0][1]);
       box.classList.toggle("is-only", !!only);
-      box.querySelectorAll("[data-cohort]").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.cohort) === only));
+      box.querySelectorAll("button[data-cohort]").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.cohort) === only));
       box.querySelectorAll(".floor").forEach((li, i) => {
         const x = floors[i], n = only ? x.people.filter(p => p.y === only).length : x.people.length;
         li.classList.toggle("is-dark", !n);
@@ -280,7 +283,7 @@ window.IR.db.ready(function () {
           + ` <a href="#/places?y=${only}">ดูทุกแห่งของรุ่นนี้</a>`;
     }
     box.addEventListener("click", e => {
-      const b = e.target.closest("[data-cohort]");
+      const b = e.target.closest("button[data-cohort]"); // <body> ก็มี data-cohort
       if (!b) return;
       const y = Number(b.dataset.cohort);
       only = only === y ? 0 : y;
@@ -430,8 +433,9 @@ window.IR.db.ready(function () {
     if (!x.address && !x.hq) side.push(`<h3>ที่ตั้ง</h3><p>${x.provinces.length ? esc(x.provinces.join(", ")) : "รุ่นพี่ไม่ได้ระบุไว้"}</p>`);
     side[side.length - 1] += `<a class="go" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(mapQuery)}" target="_blank" rel="noopener noreferrer">${icon("pin")}ค้นใน Google Maps</a>`;
     if (safeUrl(x.web)) side.push(`<h3>เว็บไซต์</h3><p class="way">${icon("web")}<span>${outLink(x.web, host(x.web))}</span></p>`);
-    side.push(x.contacts.length
-      ? `<h3>ช่องทางที่รุ่นพี่เขียนไว้</h3><ul>${x.contacts.map(c => `<li class="way">${contactIcon(c[0])}<span>${contactValue(c)}<span class="small">${esc(c[0])} จากรุ่นพี่รหัส ${esc(c[2])}</span></span></li>`).join("")}</ul>`
+    const more = guest && DB.more(x.id);
+    side.push(x.contacts.length || more
+      ? `<h3>ช่องทางที่รุ่นพี่เขียนไว้</h3><ul>${x.contacts.map(c => `<li class="way">${contactIcon(c[0])}<span>${contactValue(c)}<span class="small">${esc(c[0])} จากรุ่นพี่รหัส ${esc(c[2])}</span></span></li>`).join("")}${more ? `<li class="way">${icon("lock")}<span><a href="#/login">เข้าสู่ระบบ</a>เพื่อดูช่องทาง${x.contacts.length ? "เพิ่ม" : ""}</span></li>` : ""}</ul>`
       : `<h3>ช่องทางติดต่อ</h3><p>รุ่นพี่ไม่ได้เขียนไว้${x.web ? " ดูได้จากเว็บไซต์" : ""}</p>`);
     if (x.note) side.push(`<h3>ข้อควรรู้</h3><p>${esc(x.note)}</p>${x.refs.filter(a => safeUrl(a[1])).map(a => `<span class="small">${outLink(a[1], a[0])}</span>`).join("")}`);
 
@@ -444,7 +448,7 @@ window.IR.db.ready(function () {
           ${x.years.map(y => `<span>${cohort(y)} จำนวน ${x.people.filter(p => p.y === y).length} คน</span>`).join("")}${x.type ? `<span>${esc(x.type)}</span>` : ""}${x.provinces.length ? `<span>${esc(x.provinces.join(", "))}</span>` : ""}</div>
       </header>
       <div class="place-body">
-        <div class="place-main">${before ? `<section class="before"><h2>เรื่องที่ควรรู้ก่อนสมัคร</h2>${before}</section>` : ""}<h2>รุ่นพี่ไปทำอะไรที่นี่</h2>${x.people.slice().sort((a, b) => b.y - a.y || a.p - b.p).map(p => record(p)).join("") || "<p>ยังไม่มีข้อมูลรุ่นพี่</p>"}</div>
+        <div class="place-main">${before ? `<section class="before"><h2>เรื่องที่ควรรู้ก่อนสมัคร</h2>${before}</section>` : ""}<h2>รุ่นพี่ไปทำอะไรที่นี่</h2>${x.people.slice().sort((a, b) => b.y - a.y || a.p - b.p).map(p => record(p)).join("") || "<p>ยังไม่มีข้อมูลรุ่นพี่</p>"}<p class="rec-add"><a class="btn" href="#/add?at=${encodeURIComponent(x.id)}">${icon("plus")}เคยฝึกที่นี่ เพิ่มข้อมูลของคุณ</a></p></div>
         <aside class="side" aria-label="ที่ตั้งและช่องทางติดต่อ"><h2>ติดต่อ</h2>${side.map(s => `<section>${s}</section>`).join("")}</aside>
       </div>
       ${near.length ? `<section class="near"><h2>${soft(`ที่อื่นในสาย${gap(FIELDS[x.fields[0]][0])}`)}</h2>
@@ -469,11 +473,13 @@ window.IR.db.ready(function () {
 
   const personHref = p => (p.place ? `#/place/${encodeURIComponent(p.place.id)}?who=${p.key}` : `#/person/${p.key}`);
 
-  // รูปในฐานข้อมูลไม่มีปุ่มเปิดเฉพาะรูป เพราะที่อยู่ของรูปมีกุญแจอยู่ ส่งต่อแล้วคนอื่นเปิดได้โดยไม่ต้องใส่รหัส
+  // รูปในฐานข้อมูลไม่มีปุ่มเปิดเฉพาะรูป เพราะที่อยู่ของรูปมีกุญแจอยู่ ส่งต่อแล้วคนอื่นเปิดได้โดยไม่ต้องเข้าสู่ระบบ
   function portPage(r) {
     const p = people.find(o => o.key === r.id), port = p && portOf(p);
     if (!port) return notFound("ไม่มีรูปพอร์ตนี้", "ลิงก์อาจพิมพ์ผิด หรือรูปถูกเอาออกไปแล้ว");
-    if (port.locked) return portGate(p);
+    if (port.locked) return DB.who() ? portAgain(p) : portGate(p);
+    const tried = renewed; // เพิ่งขอกุญแจใหม่มา ถ้ายังเปิดรูปไม่ได้อีกจะไม่ขอวนไปเรื่อย ๆ
+    renewed = false;
     const all = byYear(p.y).filter(portOf).sort((a, b) => a.p - b.p), i = all.indexOf(p);
     const step = (o, dir, text) => (o ? `<a class="btn" href="#/port/${esc(o.key)}">${dir === "prev" ? icon("prev") : ""}<span><small>${text}</small>${esc(label(o))}</span>${dir === "next" ? icon("next") : ""}</a>` : "<span></span>");
     main.innerHTML = `<div class="wrap page">
@@ -486,8 +492,8 @@ window.IR.db.ready(function () {
       <div class="sheet" tabindex="0" role="region" aria-label="รูปพอร์ต เลื่อนดูได้เมื่อขยาย"><img src="${esc(port.full)}" alt="หน้าพอร์ตฝึกงานของ ${esc(label(p))}"${p.port ? "" : ' width="1584" height="2242"'}></div>
       <nav class="port-nav" aria-label="พอร์ตของคนอื่นในรุ่น">${step(all[i - 1], "prev", "คนก่อนหน้า")}${step(all[i + 1], "next", "คนถัดไป")}</nav>
       <div class="port-foot">
-        ${port.kept ? '<p class="small">ใช้เครื่องร่วมกับคนอื่น <button class="text-btn" type="button" data-lock>ล็อกรูปพอร์ตในเครื่องนี้</button></p>' : ""}
-        ${DB.who() && !p.port ? '<p class="small">คุณเป็นผู้ดูแล <button class="text-btn" type="button" data-drop-port>ลบรูปนี้ออกจากเว็บ</button> <span role="status"></span></p>' : ""}
+        ${port.kept && !DB.who() ? '<p class="small">ใช้เครื่องร่วมกับคนอื่น <button class="text-btn" type="button" data-lock>ล็อกรูปพอร์ตในเครื่องนี้</button></p>' : ""}
+        ${DB.admin.on() && !p.port ? '<p class="small">คุณเป็นผู้ดูแล <button class="text-btn" type="button" data-drop-port>ลบรูปนี้ออกจากเว็บ</button> <span role="status"></span></p>' : ""}
       </div>
     </div>`;
 
@@ -508,7 +514,8 @@ window.IR.db.ready(function () {
     img.addEventListener("error", async () => {
       if (port.kept && await DB.refused(p)) {
         DB.lockPort();
-        if (img.isConnected) portGate(p, "รหัสเดิมใช้ไม่ได้แล้ว ใส่รหัสใหม่");
+        if (!img.isConnected) return;
+        if (DB.who() && !tried) portAgain(p); else portGate(p, "รหัสเดิมใช้ไม่ได้แล้ว");
         return;
       }
       sheet.outerHTML = `<p class="empty">${port.kept ? "โหลดรูปไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่" : "ไม่พบไฟล์รูปของพอร์ตนี้"}</p>`;
@@ -532,20 +539,42 @@ window.IR.db.ready(function () {
     return `พอร์ตของ ${label(p)}`;
   }
 
-  // รูปในฐานข้อมูลต้องใส่รหัสก่อน ใส่ถูกแล้ววาดหน้าเดิมใหม่เป็นรูป
+  // เข้าสู่ระบบอยู่แต่กุญแจเปิดรูปหมดเวลา ขอใหม่ให้เองแล้ววาดหน้าเดิม
+  let renewed = false;
+  function portAgain(p) {
+    const now = view;
+    main.innerHTML = `<div class="wrap page"><a class="back" href="${esc(personHref(p))}">${icon("back")}สรุปของรุ่นพี่คนนี้</a>
+      <div class="page-head"><h1>${nameHtml(label(p))}</h1><p class="lead" role="status">กำลังเปิดพอร์ต</p></div></div>`;
+    DB.look(true).then(ok => {
+      if (view !== now) return; // เปิดหน้าอื่นไปแล้ว
+      renewed = ok && !(portOf(p) || {}).locked;
+      if (renewed) render(true); else portGate(p, DB.who() ? "เปิดพอร์ตไม่ได้ ตรวจว่าวันที่และเวลาของเครื่องนี้ถูกต้อง" : "หมดเวลาเข้าสู่ระบบ ให้เข้าสู่ระบบอีกครั้ง");
+    }).catch(e => {
+      if (view !== now) return;
+      if (e.kind === "login") portGate(p, e.message);
+      else main.querySelector(".lead").textContent = `เปิดพอร์ตไม่ได้ ${e.message} ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่`;
+    });
+    return `พอร์ตของ ${label(p)}`;
+  }
+
+  // รูปในฐานข้อมูลที่ยังเปิดไม่ได้: ให้เข้าสู่ระบบ หรือใส่รหัสถ้าผู้ดูแลตั้งไว้   เปิดได้แล้ววาดหน้าเดิมใหม่เป็นรูป
   function portGate(p, text) {
-    main.innerHTML = `<div class="wrap page">
-      <a class="back" href="${esc(personHref(p))}">${icon("back")}สรุปของรุ่นพี่คนนี้</a>
-      <div class="page-head"><h1>ใส่รหัสเพื่อดูพอร์ต</h1><p class="lead">พอร์ตของ ${esc(label(p))}${p.place ? ` ที่ ${placeLink(p.place)}` : ""} ในรูปมีชื่อและรูปถ่าย และบางหน้ามีเบอร์โทรหรืออีเมล จึงเปิดให้เฉพาะคนที่มีรหัส</p></div>
-      <form class="send gate" novalidate>
+    const title = `${DB.google ? "เข้าสู่ระบบ" : "ใส่รหัส"}เพื่อดูพอร์ต`;
+    const code = !DB.byPass() ? "" : `<form class="send gate" novalidate>
         <div class="field"><label for="port-pass">รหัสดูพอร์ต</label><input id="port-pass" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="port-pass-h"></div>
-        <div class="send-row"><button class="btn btn-main" type="submit">เปิดดู</button></div>
+        <div class="send-row"><button class="btn${DB.google ? "" : " btn-main"}" type="submit">เปิดดู</button></div>
         <p class="said" role="status"></p>
         <p class="hint" id="port-pass-h">ขอรหัสจากผู้ดูแลเว็บ ใส่ครั้งเดียวดูพอร์ตได้ทุกคนไป 12 ชั่วโมงในเครื่องนี้</p>
-      </form></div>`;
-    const form = main.querySelector("form"), input = form.querySelector("input"), b = form.querySelector("button"), said = form.querySelector(".said");
+      </form>`;
+    main.innerHTML = `<div class="wrap page">
+      <a class="back" href="${esc(personHref(p))}">${icon("back")}สรุปของรุ่นพี่คนนี้</a>
+      <div class="page-head"><h1>${title}</h1><p class="lead">พอร์ตของ ${esc(label(p))}${p.place ? ` ที่ ${placeLink(p.place)}` : ""} ในรูปมีชื่อและรูปถ่าย และบางหน้ามีเบอร์โทรหรืออีเมล จึงเปิดให้เฉพาะคนที่${DB.google ? `ใช้อีเมล <span class="nb">@${esc(DB.mail)}</span>` : "มีรหัส"}</p></div>
+      ${!DB.google ? code : signIn(`#/port/${p.key}`, text) + (code && `<details class="other"><summary>ไม่มีอีเมลมหาวิทยาลัย แต่มีรหัสจากผู้ดูแล</summary>${code}</details>`)}</div>`;
+    const form = main.querySelector("form");
+    if (!form) return title;
+    const input = form.querySelector("input"), b = form.querySelector("button"), said = form.querySelector(".said");
     const say = (t, bad) => { said.textContent = t; said.classList.toggle("is-bad", !!bad); };
-    say(text || "", true);
+    if (!DB.google) say(text || "", true);
     form.addEventListener("submit", async e => {
       e.preventDefault();
       if (b.disabled) return;
@@ -561,7 +590,57 @@ window.IR.db.ready(function () {
       b.disabled = false;
       input.focus();
     });
-    return "ใส่รหัสเพื่อดูพอร์ต";
+    return title;
+  }
+
+
+  /* ---------- เข้าสู่ระบบ ---------- */
+
+  let before = "#/"; // หน้าที่เปิดอยู่ก่อนมาหน้าเข้าสู่ระบบ
+  // Google ไม่ให้เข้าสู่ระบบในเบราว์เซอร์ที่ฝังอยู่ในแอป   LINE มีคำสั่งให้เปิดลิงก์ในเบราว์เซอร์ของเครื่องได้
+  const UA = navigator.userAgent, inLine = /\bLine\//i.test(UA), inApp = inLine || /FBA[NV]|FB_IAB|Instagram|MicroMessenger|TikTok|musical_ly|; wv\)/i.test(UA);
+  const GOOGLE = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ea4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285f4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#fbbc05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34a853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+  // ปุ่มเข้าสู่ระบบ ใช้ทั้งหน้าเข้าสู่ระบบและหน้าพอร์ตที่ยังล็อกอยู่   back คือหน้าที่จะกลับไปเมื่อเข้าได้แล้ว
+  function signIn(back, text, extra) {
+    const here = location.hash, open = `${location.pathname}?openExternalBrowser=1${here}`;
+    const [button, hint] = inLine ? [`<a class="btn btn-main" href="${esc(open)}">${icon("out")}เปิดใน Chrome หรือ Safari</a>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของ LINE เปิดในเบราว์เซอร์ก่อนแล้วกดเข้าสู่ระบบที่นั่น"]
+      : inApp ? [`<button class="btn btn-main" type="button" data-copy-link="${esc(here)}">${icon("copy")}<span>คัดลอกลิงก์</span></button>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของแอปนี้ คัดลอกลิงก์ไปเปิดใน Chrome หรือ Safari แล้วกดเข้าสู่ระบบที่นั่น"]
+      : [`<button class="btn google" type="button" data-google="${esc(back)}">${GOOGLE}ลงชื่อเข้าใช้ด้วย Google</button>`, `เลือกบัญชีที่ลงท้ายด้วย @${esc(DB.mail)} เว็บได้แค่อีเมลของคุณ ไม่เห็นรหัสผ่าน`];
+    return `<div class="send sign"><p class="said is-bad" role="status" data-said-login>${esc(text)}</p><div class="send-row">${button}${extra || ""}</div><p class="hint">${hint}</p></div>`;
+  }
+
+  function loginPage() {
+    const me = DB.who(), note = DB.note;
+    DB.note = "";
+    if (me) {
+      main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>บัญชีของคุณ</h1><p class="lead">เข้าสู่ระบบด้วย <b class="mail">${esc(me)}</b> ${DB.admin.on() ? 'ในฐานะผู้ดูแล จนกว่าจะปิดแท็บนี้' : "ดูรูปพอร์ตเต็ม ชื่อรุ่นพี่ และช่องทางติดต่อได้ครบ"}</p></div>
+        <div class="send"><p class="said is-bad" role="status">${esc(note)}</p>
+          <div class="send-row"><a class="btn btn-main" href="#/people">ดูรายชื่อรุ่นพี่</a>${DB.admin.on() ? '<a class="btn" href="review.html">ไปหน้าตรวจ</a>' : ""}<button class="btn" type="button" data-leave>ออกจากระบบ</button></div>
+          ${DB.admin.on() ? "" : '<p class="hint">เครื่องนี้จะจำไว้จนกว่าจะกดออกจากระบบ ถ้าใช้เครื่องร่วมกับคนอื่น ให้ออกเมื่อดูเสร็จ</p>'}</div></div>`;
+      return "บัญชีของคุณ";
+    }
+    if (!DB.google) return notFound("เข้าสู่ระบบจากหน้านี้ไม่ได้", /^http/.test(location.protocol) ? "ผู้ดูแลยังไม่ได้เปิดให้เข้าสู่ระบบ" : "หน้านี้ใช้ได้บนเว็บออนไลน์เท่านั้น");
+    const ports = people.filter(portOf).length, more = places.filter(x => DB.more(x.id)).length;
+    main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>เข้าสู่ระบบ</h1><p class="lead">ใช้อีเมลมหาวิทยาลัย <span class="nb">@${esc(DB.mail)}</span> แล้วดูได้ครบทุกอย่างบนเว็บนี้</p></div>
+      ${signIn(before, note, `<a class="btn" href="${esc(before)}">ดูต่อแบบผู้เยี่ยมชม</a>`)}
+      <section class="sees"><h2>เข้าสู่ระบบแล้วเห็นเพิ่ม</h2><ul class="rules">
+        <li>รูปพอร์ตเต็มของรุ่นพี่${ports ? ` ${ports} คน` : ""}</li><li>ชื่อรุ่นพี่ จะได้รู้ว่าถามใครต่อได้</li>${more ? `<li>ช่องทางติดต่อของอีก ${more} แห่ง</li>` : ""}</ul>
+        <p>ผู้เยี่ยมชมค้นหาที่ฝึกงาน อ่านว่ารุ่นพี่ทำอะไร และเพิ่มข้อมูลของตัวเองได้โดย<span class="nb">ไม่ต้องเข้าสู่ระบบ</span></p></section></div>`;
+    return "เข้าสู่ระบบ";
+  }
+
+
+  /* ---------- หน้าเพิ่มข้อมูล (ฟอร์มอยู่ใน form.js) ---------- */
+
+  function addPage(r) {
+    main.innerHTML = '<div class="wrap page"></div>';
+    const page = main.firstElementChild;
+    if (!YEARS.includes(COHORT)) page.style.setProperty(`--y${COHORT}`, "var(--data)"); // รุ่นที่ยังไม่มีใครบนเว็บยังไม่มีสี
+    window.IR.form.mount(page, COHORT, CONTACT, r.query.get("at"));
+    before = "#/add";
+    history.replaceState(history.state, "", before); // เลือกที่ให้แล้ว โหลดหน้าใหม่ต้องไม่ทับที่ที่คนกรอกเปลี่ยนเอง
+    return "เพิ่มข้อมูลฝึกงาน";
   }
 
 
@@ -571,7 +650,7 @@ window.IR.db.ready(function () {
     const f = readFilters(r.query, PEOPLE_SORTS);
     let shown = [];
     main.innerHTML = `<div class="wrap page">
-      <div class="page-head-row"><div class="page-head"><h1>รุ่นพี่ทั้ง ${people.length} คน</h1><p class="lead">กด${named ? "ชื่อ" : "ตำแหน่ง"}เพื่ออ่านว่าแต่ละคนทำอะไรและเล่าว่าอย่างไร</p></div>
+      <div class="page-head-row"><div class="page-head"><h1>รุ่นพี่ทั้ง ${people.length} คน</h1><p class="lead">กด${named ? "ชื่อ" : "ตำแหน่ง"}เพื่ออ่านว่าแต่ละคนทำอะไรและเล่าว่าอย่างไร${guest && people.some(nameless) ? ` <a href="#/login">เข้าสู่ระบบ</a>แล้วจะเห็นชื่อ${named ? "ครบ" : "ด้วย"}` : ""}</p></div>
         <button class="btn" type="button" data-csv>${icon("down")}ดาวน์โหลดเป็นตาราง (CSV)</button></div>
       ${filterForm(f, named ? "ชื่อ ที่ฝึกงาน ตำแหน่ง" : "ที่ฝึกงาน ตำแหน่ง เครื่องมือ",
         select("field", "สายงาน", fieldOptions, f.field) + select("y", "รุ่น", yearOptions, f.y) + select("sort", "เรียงตาม", Object.entries(PEOPLE_SORTS), f.sort))}
@@ -664,10 +743,9 @@ window.IR.db.ready(function () {
   /* ---------- หน้าเกี่ยวกับข้อมูล ---------- */
 
   function aboutPage() {
-    const contact = (document.body.dataset.contact || "").trim();
     const added = places.filter(x => x.hq).length, blind = places.filter(x => !x.provinces.length).length;
     const book = people.filter(p => !p.form), form = people.filter(p => p.form);
-    const lost = book.filter(p => !p.place).length, noted = book.filter(p => p.note), shown = people.filter(portOf).length, hidden = people.filter(p => !p.name).length;
+    const lost = book.filter(p => !p.place).length, noted = book.filter(p => p.note), shown = people.filter(portOf).length, hidden = people.filter(nameless).length;
     const count = list => listTh(YEARS.filter(y => list.some(p => p.y === y)).map(y => `รหัส ${y} จำนวน ${list.filter(p => p.y === y).length} คน`));
     const told = people.some(p => FACTS.some(([, text]) => text(p)));
     main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>เกี่ยวกับข้อมูล</h1></div><div class="prose">
@@ -684,10 +762,11 @@ window.IR.db.ready(function () {
       ${book.length ? `<section><h2>เรื่องที่พอร์ตไม่ได้บอก</h2><p>แทบไม่มีพอร์ตไหนพูดถึงเบี้ยเลี้ยง รูปแบบการทำงาน และวันปิดรับสมัคร${told ? " ดูได้จากคนที่กรอกฟอร์ม ซึ่งขึ้นในหน้าของแต่ละที่ ถ้าที่ไหนไม่มี" : ""} ควรถามเรื่องเหล่านี้ตอนติดต่อหรือสัมภาษณ์</p></section>` : ""}
       ${noted.length ? `<section><h2>รายการที่มีหมายเหตุ</h2><ul>${noted.map(p => `<li>รหัส ${p.y} หน้า ${esc(p.p)}: ${esc(p.note)}</li>`).join("")}</ul></section>` : ""}
       <section><h2>ข้อมูลส่วนตัว</h2><p>ข้อความบนเว็บมีแค่${named ? "ชื่อ " : ""}ตำแหน่งและประสบการณ์ของรุ่นพี่ ไม่ได้นำรหัสนักศึกษา เบอร์โทรและอีเมลส่วนตัว วันเกิด หรือเกรดมาใส่</p>
-        ${hidden ? `<p>รุ่นพี่ ${hidden} คนไม่แสดงชื่อ เพราะยังไม่ได้ขออนุญาตเจ้าของ</p>` : ""}
-        ${shown ? `<p>รูปพอร์ตเต็มของ ${shown} คนแสดงตามต้นฉบับ จึงมี${named ? "" : "ชื่อและ"}รูปถ่ายของเจ้าของ และบางหน้ามีรหัสนักศึกษา เบอร์โทร หรืออีเมลอยู่ในรูป${people.some(p => (portOf(p) || {}).kept) ? " เปิดดูได้เฉพาะคนที่มีรหัสจากผู้ดูแลเว็บ" : ""}</p>` : ""}
-        <p>ถ้าเป็นเจ้าของข้อมูลและอยากให้แก้หรือลบ ให้แจ้งผู้ดูแลเว็บ${contact ? `ที่ ${contactValue(["", contact])}` : ""}</p></section>
-      <section><h2>เพิ่มข้อมูลของคุณ</h2><p>ไปฝึกงานมาแล้วและอยากเล่าให้รุ่นน้องฟัง <a href="form.html">กรอกฟอร์มข้อมูลฝึกงาน</a> เลือกได้ว่าจะแสดงชื่อจริงหรือไม่</p></section>
+        ${hidden ? `<p>ชื่อของรุ่นพี่ ${hidden} คน${guest ? `เห็นได้เฉพาะคนที่เข้าสู่ระบบด้วยอีเมล @${esc(DB.mail)}` : "ไม่ได้แสดงไว้"} เพราะยังไม่ได้ขออนุญาตเจ้าของให้เปิดกับทุกคน</p>` : ""}
+        ${shown ? `<p>รูปพอร์ตเต็มของ ${shown} คนแสดงตามต้นฉบับ จึงมี${named ? "" : "ชื่อและ"}รูปถ่ายของเจ้าของ และบางหน้ามีรหัสนักศึกษา เบอร์โทร หรืออีเมลอยู่ในรูป${people.some(p => (portOf(p) || {}).kept) ? ` เปิดดูได้เฉพาะคนที่${DB.google ? `เข้าสู่ระบบด้วยอีเมล @${esc(DB.mail)}` : "มีรหัสจากผู้ดูแลเว็บ"}` : ""}</p>` : ""}
+        ${DB.google ? "<p>เมื่อเข้าสู่ระบบ เว็บเก็บอีเมลและเวลาที่เข้าไว้ในฐานข้อมูลออนไลน์ (Supabase) เพื่อตรวจว่าเป็นคนของมหาวิทยาลัย ไม่ได้รหัสผ่านของคุณ</p>" : ""}
+        <p>ถ้าเป็นเจ้าของข้อมูลและอยากให้แก้หรือลบ ให้แจ้งผู้ดูแลเว็บ${CONTACT ? `ที่ ${contactValue(["", CONTACT])}` : ""}</p></section>
+      <section><h2>เพิ่มข้อมูลของคุณ</h2><p>ไปฝึกงานมาแล้วและอยากเล่าให้รุ่นน้องฟัง <a href="#/add">เพิ่มข้อมูลฝึกงานของคุณ</a> เลือกได้ว่าจะแสดงชื่อจริงหรือไม่</p></section>
     </div></div>`;
     return "เกี่ยวกับข้อมูล";
   }
@@ -701,7 +780,7 @@ window.IR.db.ready(function () {
   /* ---------- เปลี่ยนหน้า ---------- */
 
   const main = document.getElementById("main");
-  const PAGES = { "": overview, places: placeList, place: placePage, people: peopleList, person: personPage, port: portPage, saved: savedPage, about: aboutPage };
+  const PAGES = { "": overview, places: placeList, place: placePage, people: peopleList, person: personPage, port: portPage, saved: savedPage, add: addPage, login: loginPage, about: aboutPage };
   let view = new AbortController();
 
   function route() {
@@ -714,6 +793,7 @@ window.IR.db.ready(function () {
 
   function render(moved) {
     const r = route();
+    if (r.page !== "login") before = location.hash || "#/";
     view.abort();
     view = new AbortController();
     const draw = own(PAGES, r.page) ? PAGES[r.page] : () => notFound();
@@ -768,7 +848,11 @@ window.IR.db.ready(function () {
   document.addEventListener("click", e => {
     const hit = s => e.target.closest(s);
     let b;
-    if ((b = hit("[data-save]"))) toggleSave(b.dataset.save);
+    const said = main.querySelector("[data-said-login]");
+    if ((b = hit("[data-google]"))) DB.goGoogle(b.dataset.google).catch(() => { said.textContent = "เบราว์เซอร์นี้ปิดการจดจำข้อมูลของเว็บไว้ จึงเข้าสู่ระบบไม่ได้ ลองเปิดนอกโหมดส่วนตัว"; });
+    else if ((b = hit("[data-copy-link]"))) window.IR.form.copy(location.origin + location.pathname + b.dataset.copyLink).then(ok => { b.querySelector("span").textContent = ok ? "คัดลอกแล้ว" : "คัดลอกไม่ได้"; });
+    else if ((b = hit("[data-leave]"))) { b.disabled = true; b.textContent = "กำลังออก"; DB.leave().then(() => { history.replaceState(null, "", location.pathname + location.search + "#/"); location.reload(); }); }
+    else if ((b = hit("[data-save]"))) toggleSave(b.dataset.save);
     else if ((b = hit("[data-unsave]"))) { toggleSave(b.dataset.unsave); render(true); }
     else if (hit("[data-unsave-all]")) { saved.slice().forEach(toggleSave); render(true); }
   });
@@ -783,6 +867,10 @@ window.IR.db.ready(function () {
     box.innerHTML = `<div class="wrap"><b>ข้อมูลมีจุดที่ต้องแก้ ${problems.length} จุด</b><ul>${problems.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>`;
     box.hidden = false;
   }
-  document.querySelector("[data-missed]").hidden = !window.IR.db.missed;
+  document.querySelector("[data-missed]").hidden = !DB.missed;
+  const account = document.querySelector("[data-account]");
+  account.hidden = !guest && !DB.who();
+  account.classList.toggle("btn-main", guest);
+  account.innerHTML = guest ? "เข้าสู่ระบบ" : `${icon("user")}บัญชี`;
   place(render(false), returning);
 });

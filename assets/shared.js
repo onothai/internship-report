@@ -1,4 +1,4 @@
-/* Internship Report  ส่วนที่ index.html, form.html และ review.html ใช้ร่วมกัน
+/* Internship Report  ส่วนที่ index.html และ review.html ใช้ร่วมกัน
    คำที่แสดงบนเว็บ เครื่องมือเล็ก ๆ การตรวจข้อมูล และชิ้นส่วนที่ต้องหน้าตาเหมือนกันทุกหน้า */
 window.IR = (function () {
   "use strict";
@@ -105,6 +105,7 @@ window.IR = (function () {
     chat: '<path d="M9 3.5c3.55 0 6.25 2.2 6.25 5s-2.7 5-6.25 5c-.65 0-1.3-.07-1.9-.22L4.5 14.75v-2.6c-1.1-.9-1.75-2.2-1.75-3.65 0-2.8 2.7-5 6.25-5z"/>',
     fb: '<path d="M12 3.25h-1.25c-1.5 0-2.5 1-2.5 2.5v9M5.75 8.5h5.5"/>',
     web: '<circle cx="9" cy="9" r="6.25"/><path d="M2.75 9h12.5M9 2.75c1.75 1.8 2.6 3.9 2.6 6.25S10.75 13.45 9 15.25C7.25 13.45 6.4 11.35 6.4 9S7.25 4.55 9 2.75z"/>',
+    user: '<circle cx="9" cy="6.25" r="3"/><path d="M3.25 15c.5-3 2.75-4.75 5.75-4.75S14.25 12 14.75 15"/>',
     lock: '<rect x="3.75" y="8" width="10.5" height="7" rx="1.25"/><path d="M6 8V6a3 3 0 0 1 6 0v2M9 11v1.25"/>',
     brief: '<rect x="2.75" y="5.75" width="12.5" height="8.75" rx="1.5"/><path d="M6.5 5.75V4.5c0-.4.35-.75.75-.75h3.5c.4 0 .75.35.75.75v1.25M2.75 9.5h12.5"/>'
   };
@@ -113,8 +114,9 @@ window.IR = (function () {
 
   /* ---------- อ่านข้อมูล และตรวจว่าใส่ถูก ---------- */
 
-  // data/private.js มีเฉพาะในเครื่องผู้ดูแล บนเว็บออนไลน์ไม่มีไฟล์นี้ ชื่อและช่องทางในนั้นจึงไม่ขึ้น
+  // ชื่อและช่องทางที่ไม่ได้เปิดให้คนทั่วไปเห็น   ในเครื่องผู้ดูแลมาจาก data/private.js   บนเว็บออนไลน์มาจากฐานข้อมูลเมื่อเข้าสู่ระบบ
   const hush = Object.assign({ names: {}, contacts: {} }, window.PRIVATE);
+  const reveal = x => { Object.assign(hush.names, x.names); Object.assign(hush.contacts, x.contacts); };
 
   // คืนข้อมูลที่พร้อมแสดง ค่าที่ใส่ผิดจะถูกตัดออก และแจ้งผ่าน say(ข้อความ)
   function readPlace(x, say) {
@@ -189,7 +191,7 @@ window.IR = (function () {
   const source = p => (p.form ? `กรอกเองผ่านฟอร์ม ${monthOf(p.form)}` : `พอร์ตรหัส ${p.y} หน้า ${p.p}`);
 
   // รูปพอร์ตเต็ม: รุ่นที่มีไฟล์ PDF ใช้เลขหน้า ส่วนคนที่กรอกฟอร์มใช้ชื่อไฟล์ในช่อง port
-  // ถ้าไม่มี port/index.js จะไม่มี window.PORTS แล้วใช้รูปในฐานข้อมูลแทน ซึ่งต้องใส่รหัสก่อนดู
+  // ถ้าไม่มี port/index.js จะไม่มี window.PORTS แล้วใช้รูปในฐานข้อมูลแทน ซึ่งต้องเข้าสู่ระบบก่อนดู
   function portOf(p) {
     if (p.name === ANON) return null;
     if (p.port) return { full: `port/${p.port}`, small: `port/${p.port}` };
@@ -216,7 +218,7 @@ window.IR = (function () {
       </header>
       <dl>${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
       <p class="small note">${p.note && !p.form ? esc(p.note) + "<br>" : ""}ที่มา: ${esc(source(p))}${alone && p.place ? ` ฝึกที่ ${placeLink(p.place)}` : ""}</p>
-      ${port ? `<a class="port-link${port.locked ? " is-locked" : ""}" href="#/port/${esc(p.key)}"${port.locked ? ' aria-label="ดูพอร์ตเต็ม ต้องใส่รหัส"' : ""}>${port.locked ? icon("lock") : `<img src="${esc(port.small)}" alt="" width="320" height="453" loading="lazy"${port.kept ? " data-kept" : ""}>`}<span>ดูพอร์ตเต็ม</span></a>` : ""}
+      ${port ? `<a class="port-link${port.locked ? " is-locked" : ""}" href="#/port/${esc(p.key)}"${port.locked ? ` aria-label="ดูพอร์ตเต็ม ต้อง${window.IR.db.google ? "เข้าสู่ระบบ" : "ใส่รหัส"}ก่อน"` : ""}>${port.locked ? icon("lock") : `<img src="${esc(port.small)}" alt="" width="320" height="453" loading="lazy"${port.kept ? " data-kept" : ""}>`}<span>ดูพอร์ตเต็ม</span></a>` : ""}
     </article>`;
   }
 
@@ -236,7 +238,7 @@ window.IR = (function () {
       `<dd>${esc(t)}<span class="small">${by(who, answers.length > 1)}</span></dd>`).join("")}</div>`).join("")}</dl>`;
   }
 
-  // รูปที่โหลดไม่ได้: ไอคอนเปลี่ยนเป็นตัวอักษร ส่วนลิงก์ไปพอร์ตเอาออก ถ้าเป็นรูปในฐานข้อมูลให้เหลือแม่กุญแจ เพราะอาจแค่ต้องใส่รหัสใหม่
+  // รูปที่โหลดไม่ได้: ไอคอนเปลี่ยนเป็นตัวอักษร ส่วนลิงก์ไปพอร์ตเอาออก ถ้าเป็นรูปในฐานข้อมูลให้เหลือแม่กุญแจ เพราะอาจแค่กุญแจหมดเวลา
   document.addEventListener("error", e => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
@@ -249,10 +251,10 @@ window.IR = (function () {
   }, true);
 
   // ฐานข้อมูล: db.js มาแทนค่านี้เมื่อโหลด ถ้าไม่มีไฟล์นั้น ทุกหน้าทำงานแบบไฟล์
-  const db = { on: false, fault: "", ready: start => start(), who: () => "", port: () => null };
+  const db = { on: false, fault: "", note: "", ready: start => start(), who: () => "", admin: { on: () => false }, port: () => null, more: () => false };
 
   return {
-    db, FIELDS, VIA, TYPES, MODES, PER, NEXT, ANON, MONTHS, MONTHS_FULL, FACTS, paint,
+    db, reveal, FIELDS, VIA, TYPES, MODES, PER, NEXT, ANON, MONTHS, MONTHS_FULL, FACTS, paint,
     esc, safeUrl, own, uniq, byThai, listTh, gap, fieldName, soft, fieldHtml, nameHtml, tally, norm, tokens, has,
     dateParts, span, monthOf, period, effort, icon, readPlace, readPerson,
     cohort, placeLink, outLink, host, logo, contactValue, contactIcon, applied, source, portOf, record, factRows, facts

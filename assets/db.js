@@ -1,7 +1,8 @@
 /* ติดต่อฐานข้อมูล Supabase ตามที่อยู่ใน data/supabase.js
-   form.html ส่งคำตอบเข้า   review.html ล็อกอินแล้วตรวจ   index.html ดึงคนที่ขึ้นเว็บแล้วมารวมกับไฟล์ใน data
-   รูปพอร์ตก็อยู่ที่นี่ ต้องใส่รหัสก่อนดู
-   ใครทำอะไรได้กำหนดไว้ที่ฐานข้อมูล (supabase/setup.sql) ไม่ได้อยู่ที่ไฟล์นี้ */
+   index.html   ดึงคนที่ขึ้นเว็บแล้วมารวมกับไฟล์ใน data และส่งคำตอบจากฟอร์ม
+                เข้าสู่ระบบด้วยอีเมลมหาวิทยาลัยแล้วได้รูปพอร์ต ชื่อ และช่องทางติดต่อเพิ่ม
+   review.html  ผู้ดูแลเข้าสู่ระบบแล้วตรวจ
+   ใครเห็นหรือทำอะไรได้กำหนดไว้ที่ฐานข้อมูล (supabase/setup.sql) ไม่ได้อยู่ที่ไฟล์นี้ */
 (function () {
   "use strict";
 
@@ -9,15 +10,19 @@
   const url = String(set.url || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, ""), key = String(set.key || "").trim();
   const FIRST = 1001; // เลข p ตั้งแต่ตัวนี้ขึ้นไปมาจากฐานข้อมูล น้อยกว่านี้คือคนที่อยู่ในไฟล์อย่างเดียว
 
-  // คีย์แบบเก่าเป็นข้อความยาวที่บอกสิทธิ์ไว้ข้างใน
-  function isSecret() {
-    if (/^sb_secret_/i.test(key)) return true;
-    try { return JSON.parse(atob(key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).role === "service_role"; } catch (e) { return false; }
-  }
+  // อ่านข้อความที่อยู่ใน JWT   ใช้บอกคนดูเท่านั้น ฐานข้อมูลเป็นคนตรวจว่าของจริง
+  const inside = jwt => { try { return JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return {}; } };
+  const isSecret = () => /^sb_secret_/i.test(key) || inside(key).role === "service_role"; // คีย์แบบเก่าเป็น JWT ที่บอกสิทธิ์ไว้ข้างใน
   const fault = !url && !key ? ""
     : isSecret() ? "ใส่ Secret key ไว้ คีย์นี้เปิดดูและลบข้อมูลได้ทุกอย่าง ให้เปลี่ยนเป็น Publishable key ถ้าเคยเผยแพร่ไฟล์นี้ไปแล้ว ให้ยกเลิกคีย์นั้นใน Supabase ด้วย"
     : !key || !/^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(url) ? "ใส่ไม่ครบหรือผิดรูปแบบ ต้องมีทั้ง Project URL และ Publishable key" : "";
   const on = !!url && !fault;
+
+  // เข้าสู่ระบบด้วย Google ได้เมื่อใส่ Client ID ไว้ และเปิดเว็บจากอินเทอร์เน็ต ไม่ใช่ดับเบิลคลิกไฟล์
+  const client = String(set.google || "").trim(), MAIL = String(set.mail || "silpakorn.edu").trim().toLowerCase();
+  const real = /^[\w-]+\.apps\.googleusercontent\.com$/.test(client);
+  const hint = client && !real ? "ค่า google ต้องเป็น Client ID ที่ลงท้ายด้วย .apps.googleusercontent.com ไม่ใช่ Client secret" : "";
+  const google = on && real && /^https?:$/.test(location.protocol);
 
 
   /* ---------- ส่งคำขอ ---------- */
@@ -60,8 +65,6 @@
 
   const send = (cohort, body) => ask("/rest/v1/answers", { prefer: "return=minimal", body: { cohort, body } });
   const web = () => ask("/rest/v1/answers?select=id,cohort,person,place&status=eq.web&order=id", { wait: 6000 });
-  // ที่ฝึกงานที่มีคนเพิ่มไว้และขึ้นเว็บแล้ว แต่ยังไม่มีใน places.js
-  const places = () => ask("/rest/v1/answers?select=place&status=eq.web&place=not.is.null&order=id", { wait: 4000 }).then(rows => rows.map(r => r.place));
 
   // รวมกับไฟล์ใน data ก่อนเว็บหลักเริ่มวาด   ไฟล์อาจมีสำเนาของคนจากฐานข้อมูล ให้ใช้ของที่เพิ่งดึงมาแทน
   function merge(rows) {
@@ -71,93 +74,176 @@
   }
   function ready(start) {
     if (!on) { start(); return; }
-    const pics = window.PORTS ? null : portList().then(() => (me && ports.set_at && !opened() ? openPort("") : null)).catch(() => {}); // เครื่องที่มีโฟลเดอร์ port ใช้รูปในเครื่อง
-    Promise.all([web().then(merge, () => { window.IR.db.missed = true; }), pics]).then(() => start()); // ต่อไม่ได้ ใช้ไฟล์อย่างเดียว
+    Promise.all([
+      web().then(merge, () => { window.IR.db.missed = true; }), // ต่อไม่ได้ ใช้ไฟล์อย่างเดียว
+      window.PORTS ? null : portList().catch(() => {}),         // เครื่องที่มีโฟลเดอร์ port ใช้รูปในเครื่อง
+      cameBack().then(yes => yes || look()).catch(e => { if (e.kind === "login") window.IR.db.note = e.message; })
+    ]).then(() => start());
+    // ออกจากระบบในแท็บหนึ่งแล้ว แท็บอื่นต้องไม่ค้างชื่อกับรูปไว้
+    window.addEventListener("storage", e => { if (e.key === MEMBER && !e.newValue) location.reload(); });
+  }
+
+
+  /* ---------- บัญชีที่เข้าสู่ระบบอยู่ ----------
+     ผู้ดูแลเก็บไว้จนปิดแท็บ   สมาชิกเก็บไว้จนกดออกจากระบบ */
+
+  function account(name, store) {
+    const read = () => { try { return JSON.parse(store().getItem(name)); } catch (e) { return null; } };
+    let me = read();
+    function keep(r) {
+      me = r && { token: r.access_token, refresh: r.refresh_token, until: Date.now() + (r.expires_in || 3600) * 1000, email: (r.user && r.user.email) || (me && me.email) || "" };
+      try { if (me) store().setItem(name, JSON.stringify(me)); else store().removeItem(name); } catch (e) { /* ใช้ได้จนโหลดหน้าใหม่ */ }
+    }
+    async function token() {
+      me = read() || me; // อีกแท็บอาจเพิ่งต่อเวลาไป
+      if (!me) throw fail("login");
+      if (me.until - Date.now() < 60000) {
+        try { keep(await ask("/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: me.refresh } })); }
+        catch (e) { if (e.kind === "off" || e.kind === "busy") throw e; keep(null); throw fail("login"); }
+      }
+      return me.token;
+    }
+    async function leave() {
+      const t = me && me.token;
+      keep(null);
+      if (t) await ask("/auth/v1/logout?scope=local", { method: "POST", token: t }).catch(() => {});
+    }
+    return { on: () => !!me, email: () => (me ? me.email : ""), keep, token, leave };
+  }
+  const MEMBER = "internship-report.member";
+  const admin = account("internship-report.admin", () => sessionStorage), member = account(MEMBER, () => localStorage);
+  const mine = () => (admin.on() ? admin : member);
+  const who = () => mine().email();
+  async function leave() {
+    lockPort();
+    await Promise.all([admin.leave(), member.leave()]);
+  }
+
+  // ชื่อ ช่องทางติดต่อ และกุญแจเปิดรูป ของคนที่เข้าสู่ระบบอยู่   คืน true เมื่อได้มา
+  // กุญแจเดิมที่ยังไม่หมดเวลาใช้ต่อ รูปที่เคยโหลดแล้วจะได้ไม่ต้องโหลดใหม่   fresh คือขอกุญแจใหม่แน่ ๆ
+  async function look(fresh) {
+    const a = mine();
+    if (!a.on()) return false;
+    const x = await ask("/rest/v1/rpc/member_view", { token: await a.token(), wait: 8000 });
+    if (!x) { await a.leave(); return false; }
+    if (fresh || !opened()) lockPort(x.key);
+    window.IR.reveal(x);
+    return true;
+  }
+
+
+  /* ---------- เข้าสู่ระบบด้วย Google ----------
+     ไปเลือกบัญชีที่หน้าของ Google แล้วกลับมาพร้อมใบยืนยันอีเมล (id_token) ที่ท้ายลิงก์ ฐานข้อมูลตรวจใบนั้นแล้วให้บัญชีกลับมา
+     nonce คือค่าที่สุ่มไว้ในเบราว์เซอร์นี้ ใครได้ใบไปแต่ไม่มีค่านี้ก็เข้าสู่ระบบไม่ได้ */
+
+  const TRIP = "internship-report.login";
+  const hex = a => [...new Uint8Array(a)].map(b => b.toString(16).padStart(2, "0")).join("");
+  const random = () => hex(crypto.getRandomValues(new Uint8Array(24)));
+
+  // back คือหน้าที่เปิดอยู่ก่อนเข้าสู่ระบบ
+  async function goGoogle(back) {
+    const trip = { state: random(), nonce: random(), back };
+    sessionStorage.setItem(TRIP, JSON.stringify(trip));
+    const nonce = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(trip.nonce)));
+    location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
+      client_id: client, redirect_uri: location.origin + location.pathname.replace(/[^/]*$/, ""), response_type: "id_token", scope: "openid email",
+      state: trip.state, nonce, hd: MAIL, prompt: "select_account", hl: "th"
+    }));
+  }
+
+  // คืน true เมื่อหน้านี้เปิดขึ้นเพราะกลับมาจาก Google   ถ้าเข้าไม่สำเร็จ เหตุผลอยู่ใน db.note
+  async function cameBack() {
+    const got = new URLSearchParams(location.hash.slice(1));
+    if (location.hash.startsWith("#/") || !(got.has("id_token") || got.has("error"))) return false;
+    const go = hash => history.replaceState(null, "", location.pathname + location.search + hash);
+    go("#/login"); // เอาใบยืนยันออกจากที่อยู่ก่อน
+    let trip = null, why = "";
+    try { trip = JSON.parse(sessionStorage.getItem(TRIP)); sessionStorage.removeItem(TRIP); } catch (e) { /* ถือว่าไม่มี */ }
+    const email = String(inside(got.get("id_token") || "").email || "");
+    if (!trip || trip.state !== got.get("state")) why = "เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง";
+    else if (got.has("error")) why = got.get("error") === "access_denied" ? "ยังไม่ได้เข้าสู่ระบบ เพราะกดยกเลิกที่หน้าของ Google" : `Google ไม่ให้เข้าสู่ระบบ (${got.get("error")})`;
+    else if (!email.toLowerCase().endsWith("@" + MAIL)) why = `${email} ไม่ใช่อีเมล @${MAIL} จึงยังดูได้แบบผู้เยี่ยมชม ลองอีกครั้งแล้วเลือกบัญชีมหาวิทยาลัย`;
+    else {
+      try {
+        member.keep(await ask("/auth/v1/token?grant_type=id_token", { body: { provider: "google", id_token: got.get("id_token"), nonce: trip.nonce } }));
+        if (!await look(true)) why = `เข้าสู่ระบบไม่สำเร็จ ฐานข้อมูลยังไม่ให้ ${email} ดูข้อมูลเต็ม`;
+      } catch (e) { why = member.on() ? `เข้าสู่ระบบแล้ว แต่โหลดข้อมูลไม่ได้ ${e.message}` : `เข้าสู่ระบบไม่สำเร็จ ${e.kind === "refused" ? `(${e.code || e.status})` : e.message}`; }
+    }
+    window.IR.db.note = why;
+    if (!why) go(/^#\//.test(trip.back) ? trip.back : "#/");
+    return true;
   }
 
 
   /* ---------- รูปพอร์ต ----------
-     ใส่รหัสถูกแล้วได้กุญแจที่เปิดรูปได้ 12 ชั่วโมง เก็บกุญแจไว้ในเบราว์เซอร์นี้ ไม่ได้เก็บรหัส */
+     สมาชิกได้กุญแจที่เปิดรูปได้ 12 ชั่วโมง ใส่รหัสถูกก็ได้เหมือนกัน เก็บกุญแจไว้ในเบราว์เซอร์นี้ ไม่ได้เก็บรหัส */
 
   const OPEN = "internship-report.port";
-  let ports = { set_at: null, pages: {} }, pass = "";
-  try { pass = localStorage.getItem(OPEN) || ""; } catch (e) { /* อ่านไม่ได้ ใส่รหัสใหม่ */ }
+  let ports = { set_at: null, pages: {}, more: [] }, pass = "";
+  try { pass = localStorage.getItem(OPEN) || ""; } catch (e) { /* อ่านไม่ได้ ขอใหม่ */ }
   const opened = () => Number(pass.split(".")[0]) * 1000 > Date.now();
   function lockPort(k) {
     pass = k || "";
     try { if (pass) localStorage.setItem(OPEN, pass); else localStorage.removeItem(OPEN); } catch (e) { /* ใช้ได้จนโหลดหน้าใหม่ */ }
   }
   const portList = async () => (ports = await ask("/rest/v1/rpc/port_list", { wait: 6000 }));
+  const byPass = () => !!ports.set_at; // ผู้ดูแลตั้งรหัสไว้ให้ใช้แทนการเข้าสู่ระบบ
+  const more = id => !who() && (ports.more || []).includes(id); // ที่นี่มีช่องทางติดต่อเพิ่มเมื่อเข้าสู่ระบบ
   const picture = (p, small) => `/rest/v1/rpc/port?y=${p.y}&p=${p.p}&s=${small}&k=${pass}&apikey=${key}`;
-  // รูปของคนหนึ่ง   ไม่มีรูปหรือยังไม่ได้ตั้งรหัสคืนค่าว่าง
+  // รูปของคนหนึ่ง   ไม่มีรูปหรือไม่มีทางเปิดคืนค่าว่าง
   function port(p) {
-    if (!ports.set_at || !(ports.pages[p.y] || []).includes(Number(p.p))) return null;
-    return opened() ? { kept: true, full: url + picture(p, false), small: url + picture(p, true) } : { kept: true, locked: true };
+    if (!(ports.pages[p.y] || []).includes(Number(p.p))) return null;
+    if (opened()) return { kept: true, full: url + picture(p, false), small: url + picture(p, true) };
+    return google || byPass() || who() ? { kept: true, locked: true } : null;
   }
-  // คืน true เมื่อรหัสถูก   ผู้ดูแลที่เข้าสู่ระบบอยู่ไม่ต้องใส่รหัส
+  // คืน true เมื่อรหัสถูก
   async function openPort(text) {
-    lockPort(await ask("/rest/v1/rpc/open_port", { body: { pass: text }, token: me ? await token().catch(() => "") : "" }));
+    lockPort(await ask("/rest/v1/rpc/open_port", { body: { pass: text } }));
     return !!pass;
   }
   // รูปไม่ขึ้นเพราะกุญแจใช้ไม่ได้แล้วหรือเปล่า เช่น เพิ่งมีการเปลี่ยนรหัส
   const refused = p => ask(picture(p, true)).then(() => false, e => e.kind === "denied");
 
 
-  /* ---------- ผู้ดูแล ----------
-     เก็บการเข้าสู่ระบบไว้จนปิดแท็บ */
+  /* ---------- ผู้ดูแล ---------- */
 
-  const KEEP = "internship-report.admin";
-  let me = null;
-  try { me = JSON.parse(sessionStorage.getItem(KEEP)); } catch (e) { /* ไม่มีหรืออ่านไม่ได้ */ }
-  function keep(r) {
-    me = r && { token: r.access_token, refresh: r.refresh_token, until: Date.now() + (r.expires_in || 3600) * 1000, email: (r.user && r.user.email) || (me && me.email) || "" };
-    try { if (me) sessionStorage.setItem(KEEP, JSON.stringify(me)); else sessionStorage.removeItem(KEEP); } catch (e) { /* ใช้ได้จนโหลดหน้าใหม่ */ }
-  }
-  async function token() {
-    if (!me) throw fail("login");
-    if (me.until - Date.now() < 60000) {
-      try { keep(await ask("/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: me.refresh } })); }
-      catch (e) { if (e.kind === "off" || e.kind === "busy") throw e; keep(null); throw fail("login"); }
-    }
-    return me.token;
-  }
   async function login(email, password) {
-    try { keep(await ask("/auth/v1/token?grant_type=password", { body: { email, password } })); }
+    try { admin.keep(await ask("/auth/v1/token?grant_type=password", { body: { email, password } })); }
     catch (e) { throw e.code === "email_not_confirmed" ? fail("unconfirmed") : e.code === "invalid_credentials" || e.kind === "refused" ? fail("wrong") : e; }
   }
-  async function logout() {
-    const t = me && me.token;
-    keep(null);
-    if (t) await ask("/auth/v1/logout?scope=local", { method: "POST", token: t }).catch(() => {});
-  }
-  const isAdmin = async () => (await ask("/rest/v1/admins?select=user_id", { token: await token() })).length > 0;
-  const rows = async () => ask("/rest/v1/answers?select=id,sent_at,cohort,body,status,person,place&order=id", { token: await token() });
+  const isAdmin = async () => (await ask("/rest/v1/admins?select=user_id", { token: await admin.token() })).length > 0;
+  const rows = async () => ask("/rest/v1/answers?select=id,sent_at,cohort,body,status,person,place&order=id", { token: await admin.token() });
 
   // แก้หรือลบ 1 แถว   ฐานข้อมูลไม่แจ้งเมื่อไม่มีสิทธิ์ จึงดูจากจำนวนแถวที่ได้กลับมา
   async function one(method, id, body) {
-    const hit = await ask(`/rest/v1/answers?id=eq.${id}&select=id`, { method, body, token: await token(), prefer: "return=representation" });
+    const hit = await ask(`/rest/v1/answers?id=eq.${id}&select=id`, { method, body, token: await admin.token(), prefer: "return=representation" });
     if (!hit || !hit.length) throw fail("denied");
   }
   async function publish(id, v) {
     await one("PATCH", id, Object.assign({ status: "web" }, v));
     // คนอื่นที่ไปที่เดียวกันเก็บสำเนาของที่นี้ไว้ด้วย แก้แล้วต้องตรงกัน
-    if (v.place) await ask(`/rest/v1/answers?place-%3E%3Eid=eq.${encodeURIComponent(v.place.id)}&id=neq.${id}`, { method: "PATCH", body: { place: v.place }, token: await token(), prefer: "return=minimal" });
+    if (v.place) await ask(`/rest/v1/answers?place-%3E%3Eid=eq.${encodeURIComponent(v.place.id)}&id=neq.${id}`, { method: "PATCH", body: { place: v.place }, token: await admin.token(), prefer: "return=minimal" });
   }
   const hold = id => one("PATCH", id, { status: "new" }), remove = id => one("DELETE", id);
 
-  // รูปพอร์ต   ตั้งรหัสใหม่แล้วทุกคนต้องใส่รหัสใหม่ ยกเว้นเครื่องที่ตั้ง
-  const setPortPass = async text => { lockPort(await ask("/rest/v1/rpc/set_port_pass", { body: { pass: text }, token: await token() })); await portList(); };
+  // ตั้งรหัสใหม่หรือเลิกใช้แล้ว รหัสเดิมเปิดรูปไม่ได้ทันที   สมาชิกไม่กระทบ
+  const setPortPass = async text => { lockPort(await ask("/rest/v1/rpc/set_port_pass", { body: { pass: text }, token: await admin.token() })); };
+  const dropPortPass = async () => { lockPort(await ask("/rest/v1/rpc/drop_port_pass", { body: {}, token: await admin.token() })); };
   async function putPort(y, p, s, b) {
-    await ask("/rest/v1/rpc/put_port", { body: { y, p, s, b }, token: await token(), wait: 60000 });
+    await ask("/rest/v1/rpc/put_port", { body: { y, p, s, b }, token: await admin.token(), wait: 60000 });
     (ports.pages[y] = ports.pages[y] || []).push(p);
   }
   async function dropPort(y, p) {
-    await ask("/rest/v1/rpc/drop_port", { body: { y, p }, token: await token() });
+    await ask("/rest/v1/rpc/drop_port", { body: { y, p }, token: await admin.token() });
     ports.pages[y] = (ports.pages[y] || []).filter(n => n !== Number(p));
   }
+  // ชื่อและช่องทางที่สมาชิกเห็น   ส่งใหม่คือแทนของเดิมทั้งชุด
+  const extras = async () => ask("/rest/v1/rpc/member_view", { token: await admin.token() });
+  const putExtras = async x => ask("/rest/v1/rpc/put_extras", { body: { n: x.names, c: x.contacts }, token: await admin.token() });
 
   window.IR.db = {
-    on, fault, first: FIRST, missed: false, ready, send, places, login, logout, who: () => (me ? me.email : ""), isAdmin, rows, publish, hold, remove,
-    port, openPort, lockPort, refused, portList, setPortPass, putPort, dropPort
+    on, fault, hint, first: FIRST, missed: false, note: "", mail: MAIL, google, ready, send,
+    admin, member, who, leave, look, goGoogle, login, isAdmin, rows, publish, hold, remove,
+    port, byPass, more, openPort, lockPort, refused, portList, setPortPass, dropPortPass, putPort, dropPort, extras, putExtras
   };
 })();

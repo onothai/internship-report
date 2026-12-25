@@ -32,7 +32,7 @@
   }
   const personBlock = p => block(p, PERSON), placeBlock = x => block(x, PLACE);
   const paste = blocks => blocks.map(b => b + ",\n").join(""); // จุลภาคปิดท้ายทุกก้อน วางต่อจากบรรทัดแรกได้เลย
-  const wholeFile = (list, c = y) => `/* รุ่นพี่รหัส ${c}  ที่มา: ฟอร์ม form.html ที่ผู้ดูแลตรวจใน review.html แล้ว  (ความหมายของแต่ละช่องอยู่ที่หัวไฟล์ people-63.js) */
+  const wholeFile = (list, c = y) => `/* รุ่นพี่รหัส ${c}  ที่มา: ฟอร์มในเว็บที่ผู้ดูแลตรวจใน review.html แล้ว  (ความหมายของแต่ละช่องอยู่ที่หัวไฟล์ people-63.js) */
 window.PEOPLE = window.PEOPLE || [];
 window.PEOPLE.push(
 ${list.map(personBlock).join(",\n")}${list.length ? "\n" : ""});
@@ -258,7 +258,7 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
   }
 
   async function load() {
-    [rows] = await Promise.all([DB.rows(), readPorts()]);
+    [rows] = await Promise.all([DB.rows(), readPorts(), readExtras()]);
     rows.filter(r => r.place && !inFiles.has(r.place.id)).forEach(r => {
       const n = PLACES.findIndex(x => x.id === r.place.id);
       if (n < 0) F.addPlace(r.place); else PLACES[n] = r.place; // อาจเพิ่งแก้
@@ -301,6 +301,7 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
   function drawDb() {
     const ok = items.filter(i => i.ok);
     drawPort();
+    drawExtras();
     at("wait").textContent = items.length ? `มี ${items.length} คน กดเพื่อเปิดอ่าน แก้ได้ทุกช่อง แล้วติ๊กว่าตรวจแล้ว` : "ไม่มีคำตอบที่รอตรวจ";
     at("publish").hidden = !ok.length;
     at("publish").textContent = `ขึ้นเว็บ ${ok.length} คน`;
@@ -339,9 +340,39 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
     at("port-now").textContent = !ports ? noPorts
       : all ? `มีรูปของ ${all} คน (${IR.listTh(has.map(([c, l]) => `รหัส ${c} จำนวน ${l.length} คน`))})` : "ยังไม่มีรูปในฐานข้อมูล";
     at("port-when").textContent = !ports ? ""
-      : ports.set_at ? `ตั้งรหัสดูพอร์ตล่าสุดเมื่อ ${new Date(ports.set_at).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}`
-        : "ยังไม่ได้ตั้งรหัสดูพอร์ต จึงยังไม่มีใครเปิดดูบนเว็บได้";
+      : ports.set_at ? `ตั้งรหัสดูพอร์ตล่าสุดเมื่อ ${dayOf(ports.set_at)}`
+        : DB.google ? `ไม่ได้ใช้รหัส เปิดดูได้เฉพาะคนที่เข้าสู่ระบบด้วย @${DB.mail}` : "ยังไม่ได้ตั้งรหัสดูพอร์ต จึงยังไม่มีใครเปิดดูบนเว็บได้";
     at("port-set").textContent = ports && ports.set_at ? "เปลี่ยนรหัส" : "ตั้งรหัส";
+    at("port-off").hidden = !ports || !ports.set_at;
+    at("port-off").textContent = "เลิกใช้รหัส"; delete at("port-off").dataset.sure;
+  }
+  const dayOf = t => new Date(t).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
+
+  // ชื่อและช่องทางที่เห็นเฉพาะคนที่เข้าสู่ระบบ   ต้นฉบับอยู่ใน data/private.js ของเครื่องผู้ดูแล
+  let extras = null, noExtras = "";
+  const size = o => Object.keys(o || {}).length;
+  const readExtras = () => DB.extras().then(x => { extras = x; }, e => {
+    extras = null;
+    noExtras = e.kind === "setup" ? "ยังใช้ส่วนนี้ไม่ได้ ให้รันไฟล์ supabase/setup.sql ใน SQL Editor อีกครั้ง" : `โหลดรายชื่อไม่ได้ ${e.message}`;
+  });
+  function drawExtras() {
+    at("extra-do").hidden = !extras;
+    at("extra-now").textContent = !extras ? noExtras
+      : size(extras.names) || size(extras.contacts) ? `มีชื่อ ${size(extras.names)} คน และช่องทางติดต่อของ ${size(extras.contacts)} แห่ง เห็นได้เฉพาะคนที่เข้าสู่ระบบ` : "ยังไม่มีชื่อในฐานข้อมูล คนที่เข้าสู่ระบบจึงเห็นแค่ตำแหน่ง";
+  }
+  // อ่าน private.js แบบเดียวกับที่ index.html ในเครื่องอ่าน แล้วส่งแทนของเดิมทั้งชุด
+  async function sendExtras(file) {
+    const url = URL.createObjectURL(file), tag = Object.assign(document.createElement("script"), { src: url });
+    delete window.PRIVATE;
+    await new Promise(done => { tag.onload = tag.onerror = done; document.head.append(tag); });
+    tag.remove(); URL.revokeObjectURL(url);
+    const x = window.PRIVATE;
+    delete window.PRIVATE;
+    const text = v => typeof v === "string" && v.trim();
+    if (!x || !x.names || !x.contacts || !Object.entries(x.names).every(([k, v]) => /^\d\d-\d+$/.test(k) && text(v)) || !Object.values(x.contacts).every(l => Array.isArray(l) && l.every(c => Array.isArray(c) && text(c[0]) && text(c[1]))))
+      return "อ่านไฟล์นี้ไม่ได้ ต้องเป็น private.js จากโฟลเดอร์ data และเขียนครบรูปแบบ ของเดิมในฐานข้อมูลยังอยู่";
+    await DB.putExtras({ names: x.names, contacts: x.contacts });
+    return `อัปเดตแล้ว มีชื่อ ${size(x.names)} คน และช่องทางติดต่อของ ${size(x.contacts)} แห่ง`;
   }
   const base64 = f => new Promise((ok, no) => {
     const r = new FileReader();
@@ -382,19 +413,19 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
   }
   async function enter() {
     if (!await DB.isAdmin()) {
-      const who = DB.who();
-      await DB.logout();
+      const who = DB.admin.email();
+      await DB.admin.leave();
       throw new Error(`บัญชี ${who} ยังไม่ได้เป็นผู้ดูแล ให้รันไฟล์ supabase/setup.sql ใน SQL Editor อีกครั้ง หรือเพิ่มบัญชีนี้ตามวิธีท้ายไฟล์`);
     }
     await load();
     at("door").hidden = true;
     at("inside").hidden = false;
-    at("me").textContent = DB.who();
+    at("me").textContent = DB.admin.email();
     refresh();
   }
 
   function openDb() {
-    page.innerHTML = `<div class="page-head"><h1>ตรวจข้อมูลก่อนขึ้นเว็บ</h1><p class="lead">สำหรับผู้ดูแล คำตอบจาก <a href="form.html">ฟอร์ม</a> มารอที่นี่ ตรวจแล้วกดขึ้นเว็บได้เลย ไม่ต้องวางไฟล์</p></div>
+    page.innerHTML = `<div class="page-head"><h1>ตรวจข้อมูลก่อนขึ้นเว็บ</h1><p class="lead">สำหรับผู้ดูแล คำตอบจาก<a href="index.html#/add">หน้าเพิ่มข้อมูล</a>มารอที่นี่ ตรวจแล้วกดขึ้นเว็บได้เลย ไม่ต้องวางไฟล์</p></div>
       <section class="f-sec" data-door hidden><h2>เข้าสู่ระบบ</h2><form class="send" novalidate>
         <p class="hint">ใช้บัญชีที่สร้างไว้ใน Supabase หัวข้อ Authentication</p>
         <div class="f-grid"><div class="field"><label for="in-mail">อีเมล</label><input id="in-mail" type="email" autocomplete="username"></div>
@@ -410,11 +441,16 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
           <div><p data-port-now></p><p data-port-when></p></div>
           <div class="send" data-port-do>
           <div class="field"><label for="in-port">รหัสดูพอร์ต</label>
-            <p class="hint" id="in-port-h">อย่างน้อย 8 ตัว ใครรู้รหัสนี้ก็เปิดดูรูปพอร์ตบนเว็บได้ อย่าใช้รหัสเดียวกับบัญชีของคุณ เปลี่ยนเมื่อไร รหัสเดิมใช้ไม่ได้ทันที</p>
+            <p class="hint" id="in-port-h">${DB.google ? `ใช้เมื่ออยากให้คนที่ไม่มีอีเมล @${DB.mail} ดูรูปได้ คนที่ใส่รหัสจะไม่เห็นชื่อในเว็บ ` : ""}อย่างน้อย 8 ตัว ใครรู้รหัสนี้ก็เปิดดูรูปพอร์ตได้ อย่าใช้รหัสเดียวกับบัญชีของคุณ เปลี่ยนเมื่อไร รหัสเดิมใช้ไม่ได้ทันที</p>
             <input id="in-port" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="in-port-h"></div>
-          <div class="send-row"><button class="btn btn-main" type="submit" data-port-set></button><label class="btn">${icon("plus")}<span>เพิ่มรูปจากโฟลเดอร์ port</span><input class="vh" type="file" webkitdirectory multiple data-port-files></label></div>
+          <div class="send-row"><button class="btn btn-main" type="submit" data-port-set></button><button class="btn" type="button" data-port-off>เลิกใช้รหัส</button><label class="btn">${icon("plus")}<span>เพิ่มรูปจากโฟลเดอร์ port</span><input class="vh" type="file" webkitdirectory multiple data-port-files></label></div>
           <p class="said" role="status" data-said-port></p>
           <p class="hint">ถ้าจะลบรูปของใคร ให้เปิดพอร์ตของคนนั้นในแท็บนี้ขณะล็อกอินอยู่ แล้วกดลบท้ายหน้า <a href="index.html#/people">ไปที่รายชื่อรุ่นพี่</a></p></div></form></section>
+        <section class="f-sec"><h2>ชื่อและช่องทางติดต่อ</h2><div class="send">
+          <p data-extra-now></p>
+          <div class="send" data-extra-do><div class="send-row"><label class="btn">${icon("plus")}<span>อัปเดตจากไฟล์ data/private.js</span><input class="vh" type="file" accept=".js,text/javascript" data-extra-file></label></div>
+          <p class="said" role="status" data-said-extra></p>
+          <p class="hint">เลือกไฟล์ในเครื่องคุณ ไฟล์นี้จะแทนของเดิมทั้งชุด ถ้าใครขอให้เอาชื่อออก ให้ลบบรรทัดของเขาในไฟล์แล้วเลือกไฟล์อีกครั้ง</p></div></div></section>
         <section class="f-sec" data-copy-box><h2>เก็บสำเนา</h2><div class="send"><p>Supabase แบบฟรีไม่สำรองข้อมูลให้ และหยุดเองเมื่อแทบไม่มีคนใช้หนึ่งสัปดาห์ ถ้ามีสำเนานี้ในโฟลเดอร์ data เว็บจะใช้แทนตอนต่อฐานข้อมูลไม่ได้</p><div class="send" data-files></div></div></section>
         <section class="f-sec"><h2>ส่งมาทาง LINE</h2><div class="send"><p class="hint" id="in-h">ถ้าใครส่งเข้าระบบไม่ได้แล้วส่งข้อความมาแทน วางที่นี่ วางได้หลายคนพร้อมกัน</p>
           <textarea data-in rows="5" aria-label="ข้อความที่ได้รับ" aria-describedby="in-h" placeholder="===== ข้อมูลฝึกงาน รหัส ${y} ====="></textarea>
@@ -437,7 +473,7 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
       const hit = s => e.target.closest(s), id = Number((hit("[data-id]") || { dataset: {} }).dataset.id);
       if (hit("[data-again]")) work("กำลังโหลด", async () => "โหลดคำตอบล่าสุดแล้ว");
       if (hit("[data-publish]")) work("กำลังขึ้นเว็บ", publish);
-      if (hit("[data-out-door]")) DB.logout().then(() => { items.slice().forEach(drop); live = rows = []; door(); });
+      if (hit("[data-out-door]")) DB.admin.leave().then(() => { items.slice().forEach(drop); live = rows = []; door(); });
       if (id && hit("[data-hold]")) work("กำลังเอาลง", async () => { await DB.hold(id); return "เอาลงจากเว็บแล้ว แก้ในรายการรอตรวจแล้วกดขึ้นเว็บอีกครั้ง"; });
       if (id && hit("[data-kill]") && sure(hit("[data-kill]"), "กดอีกครั้งเพื่อลบถาวร")) work("กำลังลบ", async () => { await DB.remove(id); return "ลบแล้ว ถ้าเคยเก็บสำเนาเป็นไฟล์ไว้ ให้ดาวน์โหลดใหม่ไปวางทับ"; });
       if (hit("[data-read]")) work("กำลังเพิ่ม", async () => {
@@ -452,7 +488,15 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
       e.preventDefault();
       const input = page.querySelector("#in-port"), text = input.value.trim();
       if (text.length < 8) { at("said-port").textContent = "รหัสต้องมีอย่างน้อย 8 ตัว"; at("said-port").classList.add("is-bad"); input.focus(); return; }
-      work("กำลังตั้งรหัส", async () => { await DB.setPortPass(text); return `ตั้งรหัสแล้ว รหัสดูพอร์ตคือ ${text} ส่งให้รุ่นน้องได้เลย`; }, at("said-port"));
+      work("กำลังตั้งรหัส", async () => { await DB.setPortPass(text); return `ตั้งรหัสแล้ว รหัสดูพอร์ตคือ ${text} ส่งให้คนที่อยากให้ดูได้เลย`; }, at("said-port"));
+    });
+    at("port-off").addEventListener("click", e => {
+      if (sure(e.target, "กดอีกครั้งเพื่อเลิกใช้")) work("กำลังเลิกใช้รหัส", async () => { await DB.dropPortPass(); return `เลิกใช้รหัสแล้ว รหัสเดิมเปิดรูปไม่ได้อีก${DB.google ? ` คนที่เข้าสู่ระบบด้วย @${DB.mail} ยังดูได้เหมือนเดิม` : ""}`; }, at("said-port"));
+    });
+    at("extra-file").addEventListener("change", e => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (file) work("กำลังส่ง", () => sendExtras(file), at("said-extra"));
     });
     at("port-files").addEventListener("change", e => {
       const files = [...e.target.files];
@@ -460,7 +504,7 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
       if (files.length) work("กำลังอ่านรูป", say => sendPorts(files, say), at("said-port"));
     });
     list = at("cards");
-    if (DB.who()) enter().catch(e => door(e.message)); else door();
+    if (DB.admin.on()) enter().catch(e => door(e.message)); else door();
   }
 
 
@@ -472,7 +516,7 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
 
   function openFile() {
     document.title = `ตรวจข้อมูลรหัส ${y} | Internship Report`;
-    page.innerHTML = `<div class="page-head"><h1>ตรวจข้อมูลก่อนขึ้นเว็บ</h1><p class="lead">สำหรับผู้ดูแล ข้อมูลรหัส ${y} จาก <a href="form.html">ฟอร์ม</a> ตอนนี้ใน ${fileOf(y)} มี ${old(y).length} คน หน้านี้ทำงานในเครื่องคุณ ไม่ส่งอะไรออกไปไหน</p></div>
+    page.innerHTML = `<div class="page-head"><h1>ตรวจข้อมูลก่อนขึ้นเว็บ</h1><p class="lead">สำหรับผู้ดูแล ข้อมูลรหัส ${y} จาก<a href="index.html#/add">หน้าเพิ่มข้อมูล</a> ตอนนี้ใน ${fileOf(y)} มี ${old(y).length} คน หน้านี้ทำงานในเครื่องคุณ ไม่ส่งอะไรออกไปไหน</p></div>
       ${DB.fault ? `<div class="wrong"><b>ยังใช้ฐานข้อมูลไม่ได้</b> data/supabase.js ${esc(DB.fault)}</div>` : ""}
       <section class="f-sec"><h2>วางข้อความที่ได้รับ</h2><div class="send">
         <p class="hint" id="in-h">วางได้หลายคนพร้อมกัน ข้อความอื่นในแชตที่ติดมาจะถูกข้ามไป</p>
