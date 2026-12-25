@@ -156,16 +156,16 @@ begin
 end
 $$;
 
--- ส่งรูปให้ <img> ได้ตรง ๆ
-do $$ begin create domain public."image/webp" as bytea; exception when duplicate_object then null; end $$;
-create or replace function public.port(y int, p int, s boolean default false, k text default null) returns public."image/webp"
+-- ส่งรูปให้ <img> ได้ตรง ๆ   ชนิดที่ชื่อ */* ทำให้ทุกเบราว์เซอร์ได้เป็นรูป ไม่ใช่ข้อความ
+do $$ begin create domain public."*/*" as bytea; exception when duplicate_object then null; end $$;
+create or replace function public.port(y int, p int, s boolean default false, k text default null) returns public."*/*"
 language plpgsql stable security definer set search_path = '' as $$
 declare pic bytea;
 begin
   if not private.port_key_ok(k) then raise exception 'wrong or old key' using errcode = 'PT403'; end if;
   select case when s then small else big end into pic from private.ports where cohort = y and page = p;
   if pic is null then raise exception 'no such page' using errcode = 'PT404'; end if;
-  perform set_config('response.headers', '[{"Cache-Control": "private, max-age=3600"}]', true);
+  perform set_config('response.headers', '[{"Content-Type": "image/webp"}, {"Cache-Control": "private, max-age=3600"}]', true);
   return pic;
 end
 $$;
