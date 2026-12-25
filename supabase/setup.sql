@@ -101,6 +101,11 @@ create table if not exists private.port_tries ( -- ครั้งที่ใ�
   who text not null                       -- เลข IP ที่แปลงแล้ว
 );
 
+-- กันอีกชั้น ไม่มีกฎไหนอนุญาตให้อ่าน   ฟังก์ชันข้างล่างทำงานในฐานะเจ้าของตารางจึงยังอ่านได้
+alter table private.ports      enable row level security;
+alter table private.port_lock  enable row level security;
+alter table private.port_tries enable row level security;
+
 create or replace function private.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.admins where user_id = (select auth.uid()))
