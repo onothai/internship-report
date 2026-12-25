@@ -606,7 +606,7 @@ window.IR.db.ready(function () {
     const here = location.hash, open = `${location.pathname}?openExternalBrowser=1${here}`;
     const [button, hint] = inLine ? [`<a class="btn btn-main" href="${esc(open)}">${icon("out")}เปิดใน Chrome หรือ Safari</a>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของ LINE เปิดในเบราว์เซอร์ก่อนแล้วกดเข้าสู่ระบบที่นั่น"]
       : inApp ? [`<button class="btn btn-main" type="button" data-copy-link="${esc(here)}">${icon("copy")}<span>คัดลอกลิงก์</span></button>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของแอปนี้ คัดลอกลิงก์ไปเปิดใน Chrome หรือ Safari แล้วกดเข้าสู่ระบบที่นั่น"]
-      : [`<button class="btn google" type="button" data-google="${esc(back)}">${GOOGLE}ลงชื่อเข้าใช้ด้วย Google</button>`, `เลือกบัญชีที่ลงท้ายด้วย @${esc(DB.mail)} เว็บได้แค่อีเมลของคุณ ไม่เห็นรหัสผ่าน`];
+      : [`<button class="btn google" type="button" data-google="${esc(back)}">${GOOGLE}ลงชื่อเข้าใช้ด้วย Google</button>`, `เลือกบัญชีที่ลงท้ายด้วย @${esc(DB.mail)} เว็บได้แค่อีเมลของคุณ ไม่เห็นรหัสผ่าน <a href="privacy.html">เว็บเก็บอะไรบ้าง</a>`];
     return `<div class="send sign"><p class="said is-bad" role="status" data-said-login>${esc(text)}</p><div class="send-row">${button}${extra || ""}</div><p class="hint">${hint}</p></div>`;
   }
 
@@ -764,7 +764,7 @@ window.IR.db.ready(function () {
       <section><h2>ข้อมูลส่วนตัว</h2><p>ข้อความบนเว็บมีแค่${named ? "ชื่อ " : ""}ตำแหน่งและประสบการณ์ของรุ่นพี่ ไม่ได้นำรหัสนักศึกษา เบอร์โทรและอีเมลส่วนตัว วันเกิด หรือเกรดมาใส่</p>
         ${hidden ? `<p>ชื่อของรุ่นพี่ ${hidden} คน${guest ? `เห็นได้เฉพาะคนที่เข้าสู่ระบบด้วยอีเมล @${esc(DB.mail)}` : "ไม่ได้แสดงไว้"} เพราะยังไม่ได้ขออนุญาตเจ้าของให้เปิดกับทุกคน</p>` : ""}
         ${shown ? `<p>รูปพอร์ตเต็มของ ${shown} คนแสดงตามต้นฉบับ จึงมี${named ? "" : "ชื่อและ"}รูปถ่ายของเจ้าของ และบางหน้ามีรหัสนักศึกษา เบอร์โทร หรืออีเมลอยู่ในรูป${people.some(p => (portOf(p) || {}).kept) ? ` เปิดดูได้เฉพาะคนที่${DB.google ? `เข้าสู่ระบบด้วยอีเมล @${esc(DB.mail)}` : "มีรหัสจากผู้ดูแลเว็บ"}` : ""}</p>` : ""}
-        ${DB.google ? "<p>เมื่อเข้าสู่ระบบ เว็บเก็บอีเมลและเวลาที่เข้าไว้ในฐานข้อมูลออนไลน์ (Supabase) เพื่อตรวจว่าเป็นคนของมหาวิทยาลัย ไม่ได้รหัสผ่านของคุณ</p>" : ""}
+        ${DB.google ? "<p>เมื่อเข้าสู่ระบบ เว็บเก็บอีเมลและเวลาที่เข้าไว้ในฐานข้อมูลออนไลน์ (Supabase) เพื่อตรวจว่าเป็นคนของมหาวิทยาลัย ไม่ได้รหัสผ่านของคุณ <a href=\"privacy.html\">อ่านเรื่องข้อมูลส่วนตัวทั้งหมด</a></p>" : ""}
         <p>ถ้าเป็นเจ้าของข้อมูลและอยากให้แก้หรือลบ ให้แจ้งผู้ดูแลเว็บ${CONTACT ? `ที่ ${contactValue(["", CONTACT])}` : ""}</p></section>
       <section><h2>เพิ่มข้อมูลของคุณ</h2><p>ไปฝึกงานมาแล้วและอยากเล่าให้รุ่นน้องฟัง <a href="#/add">เพิ่มข้อมูลฝึกงานของคุณ</a> เลือกได้ว่าจะแสดงชื่อจริงหรือไม่</p></section>
     </div></div>`;
