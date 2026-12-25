@@ -93,6 +93,28 @@ window.IR.db.ready(function () {
   }
 
 
+  /* ---------- การ์ด ----------
+     การ์ด 1 ใบคือ 1 ที่หรือ 1 คน กดตรงไหนของการ์ดก็เปิดหน้านั้น ยกเว้นปุ่มบันทึกกับปกพอร์ตที่มีหน้าที่ของตัวเอง */
+
+  // hit คือคนที่ตรงตัวกรอง ไม่ใส่คือไม่ได้กรอง
+  function placeCard(x, hit, h = "h2") {
+    const n = x.people.length;
+    return `<li class="card">${logo(x)}<${h}>${placeLink(x)}</${h}><p class="card-about">${esc(x.about)}</p>
+      <div class="card-foot">${lights(x.people, hit)}<p><b>${hit && hit.length < n ? `${hit.length} จาก ${n} คน` : `${n} คน`}</b> ${n ? cohortsOf(x.people) : ""}</p>${x.provinces.length ? `<p class="card-at">${icon("pin")}${esc(x.provinces.join(", "))}</p>` : ""}</div>
+      ${saveButton(x)}</li>`;
+  }
+
+  // คนที่เปิดดูพอร์ตได้แล้วจะเห็นหน้าพอร์ตเป็นปกการ์ด คนอื่นเห็นไอคอนของที่ฝึกงาน
+  const coverOf = p => { const o = portOf(p); return o && !o.locked ? o : null; };
+  function personCard(p) {
+    const cover = coverOf(p), at = [p.place && p.place.name, p.branch].filter(Boolean).join(" ");
+    return `<li class="card${cover ? " has-cover" : ""}">${cover ? `<a class="cover" href="#/port/${p.key}" aria-label="ดูพอร์ตเต็มของ ${esc(label(p))}"><img src="${esc(cover.small)}" alt="" width="320" height="453" loading="lazy"><span>${icon("zoom")}</span></a>` : ""}
+      ${p.place ? logo(p.place) : `<span class="logo is-letter" aria-hidden="true">${icon("brief")}</span>`}
+      <h2><a href="${esc(personHref(p))}">${esc(p.name || p.role)}</a></h2>${p.name ? `<p class="card-role">${esc(p.role)}</p>` : ""}
+      <p class="card-about">${esc(at) || "ไม่ได้ระบุที่ฝึกงาน"}</p><div class="card-foot"><p>${cohort(p.y)}</p></div></li>`;
+  }
+
+
   /* ---------- ที่บันทึกไว้ (เก็บในเบราว์เซอร์ของผู้ใช้เท่านั้น) ---------- */
 
   const STORE = "internship-report.saved";
@@ -145,43 +167,49 @@ window.IR.db.ready(function () {
 
   const select = (name, label, options, value) => `<div><label for="f-${name}">${label}</label>
     <select id="f-${name}" name="${name}">${options.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(value) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
-  const fieldOptions = [["", "ทุกสายงาน"]].concat(Object.keys(FIELDS).map(k => [k, fieldName(k)]));
+  // สายงานเป็นเรื่องที่คนหาก่อน จึงเป็นปุ่มที่กดครั้งเดียว เรียงจากสายที่มีให้เลือกหลายแห่ง
+  const inField = f => places.filter(x => x.fields.includes(f)).length;
+  const fieldsByMost = Object.keys(FIELDS).sort((a, b) => inField(b) - inField(a));
+  const fieldPicks = value => `<div class="picks" role="radiogroup" aria-label="สายงาน">${[["", "ทุกสายงาน"]].concat(fieldsByMost.map(k => [k, fieldName(k)])).map(([v, l]) =>
+    `<label><input type="radio" name="field" value="${v}"${v === value ? " checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div>`;
   const yearOptions = [["", "ทุกรุ่น"]].concat(YEARS.slice().reverse().map(y => [y, `รหัส ${y}`]));
 
-  function filterForm(f, placeholder, selects) {
+  function filterForm(f, placeholder, selects, tool = "") {
     return `<form class="filters" role="search">
       <div><label for="f-q">ค้นหา</label>
         <div class="search">${icon("search")}<input id="f-q" name="q" type="search" value="${esc(f.q)}" placeholder="${esc(placeholder)}" autocomplete="off">
         <button class="btn filter-btn" type="button" aria-expanded="false" aria-controls="f-set">ตัวกรอง</button></div></div>
       <div class="filter-set" id="f-set">${selects}</div>
+      ${fieldPicks(f.field)}
     </form>
-    <div class="result"><span aria-live="polite" data-result></span><button class="chip" type="button" data-clear-tool hidden></button><button class="text-btn" type="button" data-clear hidden>ล้างตัวกรอง</button></div>`;
+    <div class="result"><span aria-live="polite" data-result></span><button class="chip" type="button" data-clear-tool hidden></button><button class="text-btn" type="button" data-clear hidden>ล้างตัวกรอง</button>${tool}</div>`;
   }
 
   // ผูกฟอร์มกับรายการ: เปลี่ยนตัวกรองแล้ววาดเฉพาะผลลัพธ์ และเก็บตัวกรองไว้ในลิงก์
   function bindFilters(page, f, sorts, draw) {
     const form = main.querySelector(".filters"), set = form.querySelector(".filter-set"), btn = form.querySelector(".filter-btn");
-    const chip = main.querySelector("[data-clear-tool]"), clear = main.querySelector("[data-clear]");
+    const chip = main.querySelector("[data-clear-tool]"), clear = main.querySelector("[data-clear]"), picks = form.querySelector(".picks"), folded = ["y", "prov", "type"];
     const open = on => { set.classList.toggle("open", on); btn.setAttribute("aria-expanded", on); };
     function update(store) {
-      const active = ["field", "y", "prov", "type"].filter(k => f[k]).length;
+      const active = folded.filter(k => f[k]).length, pick = picks.querySelector(":checked");
       btn.textContent = active ? `ตัวกรอง (${active})` : "ตัวกรอง";
       chip.hidden = !f.tool;
       if (f.tool) { chip.innerHTML = `เครื่องมือ ${esc(f.tool)}${icon("x")}`; chip.setAttribute("aria-label", `เอาตัวกรองเครื่องมือ ${f.tool} ออก`); }
-      clear.hidden = !(active || f.q || f.tool);
+      clear.hidden = !(active || f.field || f.q || f.tool);
+      if (pick) picks.scrollLeft = pick.parentNode.offsetLeft - (picks.clientWidth - pick.parentNode.offsetWidth) / 2; // จอแคบเลื่อนไปด้านข้าง ให้ปุ่มที่เลือกอยู่กลางเสมอ
       draw(main.querySelector("[data-result]"));
       if (store) history.replaceState(history.state, "", filterHash(page, f, sorts));
       if (page === "places") lastList = filterHash(page, f, sorts);
       showSaved();
     }
     const read = () => { new FormData(form).forEach((v, k) => { f[k] = String(v).slice(0, 120); }); update(true); };
-    const reset = () => { Object.keys(f).forEach(k => { if (k !== "sort") f[k] = ""; }); [...form.elements].forEach(el => { if (el.name && el.name !== "sort") el.value = ""; }); update(true); form.elements.q.focus({ preventScroll: true }); };
+    const reset = () => { Object.keys(f).forEach(k => { if (k !== "sort") f[k] = ""; }); [...form.elements].forEach(el => { if (el.type === "radio") el.checked = !el.value; else if (el.name && el.name !== "sort") el.value = ""; }); update(true); form.elements.q.focus({ preventScroll: true }); };
     form.addEventListener("input", read);
     form.addEventListener("submit", e => { e.preventDefault(); read(); });
     btn.addEventListener("click", () => open(!set.classList.contains("open")));
     chip.addEventListener("click", () => { f.tool = ""; update(true); });
     main.addEventListener("click", e => { if (e.target.closest("[data-clear]") && form.isConnected) reset(); }, { signal: view.signal });
-    open(["field", "y", "prov", "type"].some(k => f[k]));
+    open(folded.some(k => f[k]));
     update(false);
   }
 
@@ -206,20 +234,27 @@ window.IR.db.ready(function () {
       : `รุ่นพี่ไปฝึกที่ ${listTh(top.slice(0, 3).map(x => esc(x.name)))} ${nb("มากที่สุด")} ${nb(top.length === 1 ? `${max} จาก ${people.length} คน` : `ที่ละ ${max} คน`)}`;
 
     main.innerHTML = `
-      <div class="wrap hero"${YEARS.length > 3 ? " data-many" : ""}>
+      <div class="wrap hero">
         <div class="hero-text">
           <h1>${headline}</h1>
-          <p class="lead">นักศึกษารหัส ${listTh(YEARS.map(String))} รวม ${people.length} คนไปฝึกกัน ${places.length} แห่ง โดย ${single} แห่งมีรุ่นพี่ไปแค่คนเดียว เปิดดูได้ว่าแต่ละที่ให้ทำอะไร ติดต่อทางไหน และรุ่นพี่เล่าว่าเป็นอย่างไร</p>
+          <p class="lead">เลือกที่ฝึกงานจาก ${places.length} แห่งที่รุ่นพี่เคยไป เปิดดูได้ว่าแต่ละที่ให้ทำอะไร ติดต่อทางไหน และรุ่นพี่เล่าว่าเป็นอย่างไร</p>
           <form class="search" role="search" data-go>
             ${icon("search")}<input type="search" name="q" aria-label="ค้นหาที่ฝึกงาน" placeholder="บริษัท ตำแหน่ง เครื่องมือ" autocomplete="off">
             <button class="btn btn-main" type="submit">ค้นหา</button>
           </form>
           <p class="hero-links"><a href="#/places">ดูทั้ง ${places.length} แห่ง</a><a href="#/people">${named ? "ดูรายชื่อรุ่นพี่" : `ดูรุ่นพี่ทั้ง ${people.length} คน`}</a><a href="#/add">เพิ่มข้อมูลของคุณ</a>${guest ? '<a class="narrow" href="#/login">เข้าสู่ระบบดูพอร์ต</a>' : ""}</p>
-          ${again.length ? `<section class="again"><h2>${soft(`มี ${again.length} แห่งที่รับเด็กสาขาเรา|มากกว่าหนึ่งรุ่น`)}</h2>
-            <ul>${again.slice(0, 8).map(x => `<li>${logo(x)}${placeLink(x)}<span class="small">${cohortsOf(x.people)}</span></li>`).join("")}</ul>${again.length > 8 ? `<p class="small">และอีก ${again.length - 8} แห่ง</p>` : ""}</section>` : ""}
         </div>
-        ${facade(floors, least, single)}
+        <section class="by-field" aria-labelledby="by-field-h"><h2 id="by-field-h">เลือกตามสายงาน</h2>
+          <ul>${fieldsByMost.map(k => [k, fieldHtml(k), inField(k), `#/places?field=${k}`]).filter(a => a[2]).concat([["all", "ทุกสายงาน", places.length, "#/places"]])
+            .map(([k, name, n, to]) => `<li><a href="${to}">${icon(k)}<span><b>${name}</b><small>${n} แห่ง</small></span></a></li>`).join("")}</ul></section>
       </div>
+      ${again.length ? `<section class="band"><div class="wrap"><div class="band-head"><h2>${soft(`มี ${again.length} แห่งที่รับเด็กสาขาเรา|มากกว่าหนึ่งรุ่น`)}</h2>${again.length > 6 ? '<p class="lead">6 แห่งแรกที่มีคนไปมากที่สุด</p>' : ""}</div>
+        <ul class="cards is-small">${again.slice(0, 6).map(x => placeCard(x, null, "h3")).join("")}</ul>
+        <p class="more"><a class="btn" href="#/places">ดูทั้ง ${places.length} แห่ง</a></p></div></section>` : ""}
+      <section class="band"><div class="wrap band-split"${YEARS.length > 3 ? " data-many" : ""}>
+        <div class="band-head"><h2>รุ่นไหนไปที่ไหน</h2><p class="lead">นักศึกษารหัส ${listTh(YEARS.map(String))} รวม ${people.length} คนไปฝึกกัน ${places.length} แห่ง โดย ${single} แห่งมีรุ่นพี่ไปแค่คนเดียว</p></div>
+        ${facade(floors, least, single)}
+      </div></section>
       ${fieldBand()}
       ${toolBand()}
       ${whenBand()}`;
@@ -349,8 +384,8 @@ window.IR.db.ready(function () {
     return `<section class="band"><div class="wrap">
       <div class="band-head"><h2>${soft("เครื่องมือที่รุ่นพี่ได้ใช้ |แยกตามสายงาน")}</h2>
       <p class="lead">กดชื่อเครื่องมือเพื่อดูว่าใช้ที่ไหน</p></div>
-      <dl class="tools">${groups.map(([f, ts]) => `<div><dt>${fieldHtml(f)}</dt><dd>${ts.map(([t, n]) =>
-        `<span class="nb"><a href="#/places?tool=${encodeURIComponent(t)}">${esc(t)}</a> <small>${n} คน</small></span>`).join("")}</dd></div>`).join("")}</dl>
+      <dl class="tools">${groups.map(([f, ts]) => `<div><dt>${icon(f)}<span>${fieldHtml(f)}</span></dt><dd>${ts.map(([t, n]) =>
+        `<a href="#/places?tool=${encodeURIComponent(t)}">${esc(t)} <small>${n} คน</small></a>`).join("")}</dd></div>`).join("")}</dl>
       <p class="small">นับจาก ${people.filter(p => p.tools.length).length} คนที่บอกเครื่องมือไว้ แสดงเฉพาะที่มีคนใช้ตั้งแต่ 2 คนขึ้นไป</p>
     </div></section>`;
   }
@@ -368,7 +403,7 @@ window.IR.db.ready(function () {
         const g = dated.filter(p => p.y === y);
         if (!g.length) return "";
         const [k, n] = tally(g.map(p => `${p.from}/${p.to}`))[0], [a, b] = k.split("/");
-        return `<tr><td>${cohort(y)}</td><td>${span(a, b)}</td><td>${n} จาก ${g.length} คน</td></tr>`;
+        return `<tr><td>${cohort(y)}</td><td>${soft(span(a, b).replace("ถึง ", "ถึง |"))}</td><td>${n} จาก ${g.length} คน</td></tr>`;
       }).join("")}</tbody></table>
       <p class="small">นับเฉพาะคนที่บอกวันที่ไว้${hours.length ? ` ส่วนชั่วโมงฝึกมี ${hours.length} คนที่บันทึก อยู่ระหว่าง ${hours[0]} ถึง ${hours[hours.length - 1]} ชั่วโมง ค่ากลาง ${mid} ชั่วโมง` : ""}</p></div>`;
     const right = !via.length ? "" : `<div>
@@ -386,14 +421,14 @@ window.IR.db.ready(function () {
   function placeList(r) {
     const f = readFilters(r.query, SORTS);
     main.innerHTML = `<div class="wrap page">
-      <div class="page-head"><h1>ที่ฝึกงานทั้ง ${places.length} แห่ง</h1><p class="lead">กดชื่อเพื่อดูช่องทางติดต่อและงานที่รุ่นพี่ได้ทำ</p></div>
+      <div class="page-head"><h1>ที่ฝึกงานทั้ง ${places.length} แห่ง</h1><p class="lead">กดที่แต่ละแห่งเพื่อดูช่องทางติดต่อและงานที่รุ่นพี่ได้ทำ</p></div>
       ${filterForm(f, "บริษัท ตำแหน่ง เครื่องมือ",
-        select("field", "สายงาน", fieldOptions, f.field) + select("y", "รุ่นที่เคยไป", yearOptions, f.y) +
+        select("y", "รุ่นที่เคยไป", yearOptions, f.y) +
         select("prov", "จังหวัด", [["", "ทุกจังหวัด"]].concat(PROVINCES.map(([p, n]) => [p, `${p} (${n})`])), f.prov) +
         select("type", "ประเภท", [["", "ทุกประเภท"]].concat(TYPES.map(t => [t, t])), f.type) +
         select("sort", "เรียงตาม", Object.entries(SORTS), f.sort))}
-      <ol class="rows"></ol><div class="empty" hidden></div></div>`;
-    const rows = main.querySelector(".rows"), empty = main.querySelector(".empty");
+      <ol class="cards"></ol><div class="empty" hidden></div></div>`;
+    const cards = main.querySelector(".cards"), empty = main.querySelector(".empty");
     const sorter = { most: byMost, latest: (a, b) => b.last - a.last || byMost(a, b), name: (a, b) => byThai(a.name, b.name) };
 
     bindFilters("places", f, SORTS, out => {
@@ -405,13 +440,8 @@ window.IR.db.ready(function () {
       else found.sort((a, b) => sorter[f.sort](a.x, b.x));
       const n = found.reduce((s, r) => s + r.hit.length, 0), blind = f.prov ? places.filter(x => !x.provinces.length).length : 0;
       out.innerHTML = `<b>${found.length} แห่ง</b> รุ่นพี่ ${n} คน${blind ? ` (อีก ${blind} แห่งไม่มีข้อมูลจังหวัด)` : ""}`;
-      rows.innerHTML = found.map(({ x, hit }) => `<li class="row">
-        <div class="row-main">${logo(x)}<div><h2>${placeLink(x)}</h2><p>${esc(x.about)}</p></div></div>
-        <p class="row-meta c-field">${x.fields.slice(0, 3).map(fieldHtml).join(", ")}</p>
-        <p class="row-meta c-prov">${esc(x.provinces.join(", ")) || "ไม่ระบุจังหวัด"}</p>
-        <div class="row-who">${lights(x.people, perPerson ? hit : null)}<span><b>${hit.length < x.people.length ? `${hit.length} จาก ${x.people.length} คน` : `${x.people.length} คน`}</b> <small>${x.people.length ? cohortsOf(x.people) : ""}</small></span></div>
-        ${saveButton(x)}</li>`).join("");
-      rows.hidden = !found.length;
+      cards.innerHTML = found.map(({ x, hit }) => placeCard(x, perPerson ? hit : null)).join("");
+      cards.hidden = !found.length;
       empty.hidden = !!found.length;
       empty.innerHTML = found.length ? "" : `<h2>ไม่พบที่ฝึกงานที่ตรงกับตัวกรองนี้</h2><p>ลองใช้คำที่สั้นลง หรือเอาตัวกรองบางอย่างออก</p><button class="btn" type="button" data-clear>ล้างตัวกรอง</button>`;
     });
@@ -426,7 +456,7 @@ window.IR.db.ready(function () {
     if (!x) return notFound("ไม่พบที่ฝึกงานนี้", "ลิงก์อาจพิมพ์ผิด หรือรายการนี้ถูกลบไปแล้ว");
     const mapQuery = [x.full || x.name, x.address || (x.hq && x.hq.address) || x.provinces.join(" ")].filter(Boolean).join(" ");
     const near = x.fields.length ? places.filter(o => o !== x && o.fields.includes(x.fields[0]))
-      .map(o => [o, o.people.filter(p => p.fields.includes(x.fields[0])).length]).sort((a, b) => b[1] - a[1] || byMost(a[0], b[0])).slice(0, 6) : [];
+      .map(o => [o, o.people.filter(p => p.fields.includes(x.fields[0]))]).sort((a, b) => b[1].length - a[1].length || byMost(a[0], b[0])).slice(0, 6) : [];
     const side = [], before = facts(x.people);
     if (x.address) side.push(`<h3>ที่อยู่ที่รุ่นพี่เขียนไว้</h3><p>${esc(x.address)}</p>`);
     if (x.hq) side.push(`<h3>ที่ตั้งที่ค้นเพิ่ม</h3><p>${esc(x.hq.address || x.hq.provinces.join(", "))}</p><span class="small">รุ่นพี่ไม่ได้ระบุจังหวัด ข้อมูลนี้มาจาก ${outLink(x.hq.url, host(x.hq.url))}</span>`);
@@ -452,12 +482,12 @@ window.IR.db.ready(function () {
         <aside class="side" aria-label="ที่ตั้งและช่องทางติดต่อ"><h2>ติดต่อ</h2>${side.map(s => `<section>${s}</section>`).join("")}</aside>
       </div>
       ${near.length ? `<section class="near"><h2>${soft(`ที่อื่นในสาย${gap(FIELDS[x.fields[0]][0])}`)}</h2>
-        <ul>${near.map(([o, n]) => `<li>${logo(o)}${placeLink(o)}<span class="small">${n} คน</span></li>`).join("")}</ul>
-        <p class="more"><a href="#/places?field=${x.fields[0]}">ดูทุกที่ในสายนี้</a></p></section>` : ""}
+        <ul class="cards is-small">${near.map(([o, hit]) => placeCard(o, hit, "h3")).join("")}</ul>
+        <p class="more"><a class="btn" href="#/places?field=${x.fields[0]}">ดูทุกที่ในสายนี้</a></p></section>` : ""}
     </div>`;
     showSaved();
     const who = r.query.get("who") && document.getElementById("who-" + r.query.get("who"));
-    if (who) r.focus = who.querySelector("h3");
+    if (who) { who.classList.add("is-who"); r.focus = who.querySelector("h3"); }
     return x.name;
   }
 
@@ -648,15 +678,20 @@ window.IR.db.ready(function () {
 
   function peopleList(r) {
     const f = readFilters(r.query, PEOPLE_SORTS);
+    const covers = people.some(coverOf);
     let shown = [];
     main.innerHTML = `<div class="wrap page">
-      <div class="page-head-row"><div class="page-head"><h1>รุ่นพี่ทั้ง ${people.length} คน</h1><p class="lead">กด${named ? "ชื่อ" : "ตำแหน่ง"}เพื่ออ่านว่าแต่ละคนทำอะไรและเล่าว่าอย่างไร${guest && people.some(nameless) ? ` <a href="#/login">เข้าสู่ระบบ</a>แล้วจะเห็นชื่อ${named ? "ครบ" : "ด้วย"}` : ""}</p></div>
-        <button class="btn" type="button" data-csv>${icon("down")}ดาวน์โหลดเป็นตาราง (CSV)</button></div>
+      <div class="page-head"><h1>รุ่นพี่ทั้ง ${people.length} คน</h1><p class="lead">${covers ? `กดรูปเพื่อดูพอร์ตเต็ม กด${named ? "ชื่อ" : "ตำแหน่ง"}เพื่ออ่านว่าได้ทำอะไรและเล่าว่าอย่างไร` : "กดที่แต่ละคนเพื่ออ่านว่าได้ทำอะไรและเล่าว่าอย่างไร"}${guest && people.some(nameless) ? ` <a href="#/login">เข้าสู่ระบบ</a>แล้วจะเห็นชื่อ${named ? "ครบ" : ""}${covers ? "" : "และรูปพอร์ต"}` : ""}</p></div>
       ${filterForm(f, named ? "ชื่อ ที่ฝึกงาน ตำแหน่ง" : "ที่ฝึกงาน ตำแหน่ง เครื่องมือ",
-        select("field", "สายงาน", fieldOptions, f.field) + select("y", "รุ่น", yearOptions, f.y) + select("sort", "เรียงตาม", Object.entries(PEOPLE_SORTS), f.sort))}
-      <table class="p-table"><thead><tr><th scope="col">${named ? "ชื่อ" : "ตำแหน่ง"}</th><th scope="col">รุ่น</th><th scope="col">ที่ฝึกงาน</th>${named ? '<th scope="col">ตำแหน่ง</th>' : ""}<th scope="col">ช่วงฝึก</th><th scope="col">ที่มา</th></tr></thead><tbody></tbody></table>
-      <div class="empty" hidden></div></div>`;
-    const table = main.querySelector(".p-table"), body = table.querySelector("tbody"), empty = main.querySelector(".empty");
+        select("y", "รุ่น", yearOptions, f.y) + select("sort", "เรียงตาม", Object.entries(PEOPLE_SORTS), f.sort),
+        `<button class="text-btn csv" type="button" data-csv>${icon("down")}ดาวน์โหลดเป็นตาราง (CSV)</button>`)}
+      <ol class="cards"></ol><div class="empty" hidden></div></div>`;
+    const cards = main.querySelector(".cards"), empty = main.querySelector(".empty"), made = new Map();
+    // กรองแล้วใช้การ์ดใบเดิม ปกพอร์ตจะได้ไม่ต้องโหลดใหม่
+    const cardOf = p => {
+      if (!made.has(p)) { const t = document.createElement("template"); t.innerHTML = personCard(p); made.set(p, t.content.firstElementChild); }
+      return made.get(p);
+    };
     const placeName = p => (p.place ? p.place.name : "\uffff");
     const sorter = {
       latest: (a, b) => b.y - a.y || a.p - b.p,
@@ -667,15 +702,8 @@ window.IR.db.ready(function () {
       const words = tokens(f.q);
       shown = people.filter(p => personFits(p, f, words, p.place ? p.place.text : "")).sort(sorter[f.sort]);
       out.innerHTML = `<b>${shown.length} คน</b>`;
-      const link = (p, text) => `<a href="${esc(personHref(p))}">${esc(text)}</a>`;
-      body.innerHTML = shown.map(p => `<tr>
-        <td class="c-name">${!named ? link(p, p.role) : p.name ? link(p, p.name) : '<span class="none">ไม่แสดงชื่อ</span>'}</td>
-        <td class="c-year">${cohort(p.y)}</td>
-        <td class="c-at">${p.place ? esc(p.place.name) : "ไม่ได้ระบุ"}${p.branch ? ` ${esc(p.branch)}` : ""}</td>
-        ${!named ? "" : `<td class="c-role">${p.name ? esc(p.role) : link(p, p.role)}</td>`}
-        <td class="c-when">${[period(p), effort(p)].filter(Boolean).map(s => `<span>${esc(s)}</span>`).join(" ") || "ไม่ได้ระบุ"}</td>
-        <td class="c-src">${p.form ? "กรอกฟอร์ม" : ""}${portOf(p) ? `${p.form ? " " : ""}<a href="#/port/${p.key}">${p.form ? "ดูพอร์ต" : `พอร์ตหน้า ${esc(p.p)}`}</a>` : p.form ? "" : `พอร์ตหน้า ${esc(p.p)}`}</td></tr>`).join("");
-      table.hidden = !shown.length;
+      cards.replaceChildren(...shown.map(cardOf));
+      cards.hidden = !shown.length;
       empty.hidden = !!shown.length;
       empty.innerHTML = shown.length ? "" : `<h2>ไม่พบรุ่นพี่ที่ตรงกับตัวกรองนี้</h2><p>ลองใช้คำที่สั้นลง หรือเอาตัวกรองบางอย่างออก</p><button class="btn" type="button" data-clear>ล้างตัวกรอง</button>`;
       main.querySelector("[data-csv]").disabled = !shown.length;
@@ -712,7 +740,7 @@ window.IR.db.ready(function () {
   function savedPage() {
     const list = saved.map(id => placeById.get(id));
     if (!list.length) {
-      main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>ยังไม่ได้บันทึกที่ไหน</h1><p class="lead">กดรูปที่คั่นหนังสือในรายการหรือในหน้าของแต่ละที่ แล้วที่เหล่านั้นจะมาเรียงให้เทียบกันในหน้านี้</p></div><a class="btn btn-main" href="#/places">ดูที่ฝึกงาน</a></div>`;
+      main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>ยังไม่ได้บันทึกที่ไหน</h1><p class="lead">กดรูปที่คั่นหนังสือบนการ์ดหรือในหน้าของแต่ละที่ แล้วที่เหล่านั้นจะมาเรียงให้เทียบกันในหน้านี้</p></div><a class="btn btn-main" href="#/places">ดูที่ฝึกงาน</a></div>`;
       return "ที่บันทึกไว้";
     }
     const none = '<span class="none">ไม่มีข้อมูล</span>';
@@ -824,7 +852,7 @@ window.IR.db.ready(function () {
   let [here, returning] = stamp();
   const place = (r, back) => {
     if (back) window.scrollTo(0, spots[here] || 0);
-    else if (r.focus) window.scrollTo(0, r.focus.getBoundingClientRect().top + window.scrollY - 24);
+    else if (r.focus) window.scrollTo(0, (r.focus.closest(".rec") || r.focus).getBoundingClientRect().top + window.scrollY - 16);
     else window.scrollTo(0, 0);
   };
 

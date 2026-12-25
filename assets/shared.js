@@ -54,7 +54,8 @@ window.IR = (function () {
   const fieldName = f => FIELDS[f][0].replace(/\|/g, "");
 
   // เบราว์เซอร์ชอบตัดคำทับศัพท์กลางคำ เช่น คอน/เทนต์ จึงกำหนดเองว่าขึ้นบรรทัดใหม่ได้ตรงไหน
-  const soft = s => String(s).split("|").map(x => `<span class="nb">${esc(x)}</span>`).join("<wbr>");
+  // ช่องว่างท้ายก้อนต้องอยู่นอกก้อน ไม่อย่างนั้นจะหายไปบนการ์ด
+  const soft = s => String(s).split("|").map(x => `<span class="nb">${esc(x.trimEnd())}</span>${x.endsWith(" ") ? " " : ""}`).join("<wbr>");
   const fieldHtml = f => soft(FIELDS[f][0]);
   const nameHtml = s => soft(String(s).replace(/ /g, " |"));
 
@@ -107,9 +108,18 @@ window.IR = (function () {
     web: '<circle cx="9" cy="9" r="6.25"/><path d="M2.75 9h12.5M9 2.75c1.75 1.8 2.6 3.9 2.6 6.25S10.75 13.45 9 15.25C7.25 13.45 6.4 11.35 6.4 9S7.25 4.55 9 2.75z"/>',
     user: '<circle cx="9" cy="6.25" r="3"/><path d="M3.25 15c.5-3 2.75-4.75 5.75-4.75S14.25 12 14.75 15"/>',
     lock: '<rect x="3.75" y="8" width="10.5" height="7" rx="1.25"/><path d="M6 8V6a3 3 0 0 1 6 0v2M9 11v1.25"/>',
-    brief: '<rect x="2.75" y="5.75" width="12.5" height="8.75" rx="1.5"/><path d="M6.5 5.75V4.5c0-.4.35-.75.75-.75h3.5c.4 0 .75.35.75.75v1.25M2.75 9.5h12.5"/>'
+    brief: '<rect x="2.75" y="5.75" width="12.5" height="8.75" rx="1.5"/><path d="M6.5 5.75V4.5c0-.4.35-.75.75-.75h3.5c.4 0 .75.35.75.75v1.25M2.75 9.5h12.5"/>',
+    // ชื่อเดียวกับสายงานใน FIELDS
+    dev: '<path d="M5.75 5.25 2 9l3.75 3.75M12.25 5.25 16 9l-3.75 3.75M10.5 3.75l-3 10.5"/>',
+    uxui: '<rect x="2.75" y="3.25" width="12.5" height="11.5" rx="1.5"/><path d="M2.75 6.75h12.5M7 6.75v8"/>',
+    data: '<path d="M2.75 15.25h12.5M4.5 12.5V9M9 12.5V3.25M13.5 12.5V6.25"/>',
+    it: '<rect x="2.75" y="3.25" width="12.5" height="8.75" rx="1.5"/><path d="M9 12v3M6 15h6"/>',
+    marketing: '<path d="M3 7.25v3.25l2 .25 7.5 3.5V3.5L5 7l-2 .25zM5.75 11l.75 3.75h2L7.75 12M15 7.5c.5.9.5 2 0 2.9"/>',
+    design: '<rect x="2.75" y="3.25" width="12.5" height="11.5" rx="1.5"/><path d="m3 12.25 3.5-3.5 3 3 2-2 3.5 3.5"/><circle cx="11.75" cy="6.5" r="1"/>',
+    office: '<path d="M5.25 2.75h5.25L14 6.25v7.5c0 .85-.65 1.5-1.5 1.5H5.25c-.85 0-1.5-.65-1.5-1.5v-9.5c0-.85.65-1.5 1.5-1.5z"/><path d="M10.25 2.75V6.5H14M6.5 9.5h4.75M6.5 12h4.75"/>',
+    all: '<rect x="3" y="3" width="4.75" height="4.75" rx="1"/><rect x="10.25" y="3" width="4.75" height="4.75" rx="1"/><rect x="3" y="10.25" width="4.75" height="4.75" rx="1"/><rect x="10.25" y="10.25" width="4.75" height="4.75" rx="1"/>'
   };
-  const icon = n => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+  const icon = n => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ICONS.brief}</svg>`;
 
 
   /* ---------- อ่านข้อมูล และตรวจว่าใส่ถูก ---------- */
@@ -238,11 +248,12 @@ window.IR = (function () {
       `<dd>${esc(t)}<span class="small">${by(who, answers.length > 1)}</span></dd>`).join("")}</div>`).join("")}</dl>`;
   }
 
-  // รูปที่โหลดไม่ได้: ไอคอนเปลี่ยนเป็นตัวอักษร ส่วนลิงก์ไปพอร์ตเอาออก ถ้าเป็นรูปในฐานข้อมูลให้เหลือแม่กุญแจ เพราะอาจแค่กุญแจหมดเวลา
+  // รูปที่โหลดไม่ได้: ไอคอนเปลี่ยนเป็นตัวอักษร ปกการ์ดเอาออกให้เหลือไอคอน ส่วนลิงก์ไปพอร์ตเอาออก ถ้าเป็นรูปในฐานข้อมูลให้เหลือแม่กุญแจ เพราะอาจแค่กุญแจหมดเวลา
   document.addEventListener("error", e => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
     if (img.dataset.letter) { const box = img.parentNode; box.classList.add("is-letter"); box.textContent = img.dataset.letter; }
+    else if (img.closest(".cover")) { img.closest(".card").classList.remove("has-cover"); img.closest(".cover").remove(); }
     else if (img.closest(".port-link")) {
       const a = img.closest(".port-link");
       a.closest(".rec").classList.remove("has-port");
