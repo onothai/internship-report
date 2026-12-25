@@ -77,10 +77,22 @@
     Promise.all([
       web().then(merge, () => { window.IR.db.missed = true; }), // ต่อไม่ได้ ใช้ไฟล์อย่างเดียว
       window.PORTS ? null : portList().catch(() => {}),         // เครื่องที่มีโฟลเดอร์ port ใช้รูปในเครื่อง
-      cameBack().then(yes => yes || look()).catch(e => { if (e.kind === "login") window.IR.db.note = e.message; })
-    ]).then(() => start());
-    // ออกจากระบบในแท็บหนึ่งแล้ว แท็บอื่นต้องไม่ค้างชื่อกับรูปไว้
-    window.addEventListener("storage", e => { if (e.key === MEMBER && !e.newValue) location.reload(); });
+      cameBack().then(yes => yes || look()).catch(e => { if (e.kind === "login") window.IR.db.note = e.message; else window.IR.db.late = true; })
+    ]).then(() => {
+      let drawn = member.saved();
+      // เข้าหรือออกจากระบบในแท็บอื่นแล้ว แท็บนี้ต้องเปลี่ยนตาม   มือถือหยุดแท็บที่ไม่ได้เปิดอยู่ไว้ จึงดูอีกครั้งตอนกลับมาด้วย
+      const follow = () => {
+        const now = member.saved();
+        if (now === drawn || admin.on() || (now && /^#\/add/.test(location.hash))) return; // กำลังกรอกฟอร์มอยู่ รอจนออกจากหน้านั้น
+        drawn = now;
+        location.reload();
+      };
+      window.addEventListener("storage", e => { if (e.key === MEMBER) follow(); });
+      window.addEventListener("hashchange", follow);
+      window.addEventListener("pageshow", e => { if (e.persisted) follow(); });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) follow(); });
+      start();
+    });
   }
 
 
@@ -108,7 +120,7 @@
       keep(null);
       if (t) await ask("/auth/v1/logout?scope=local", { method: "POST", token: t }).catch(() => {});
     }
-    return { on: () => !!me, email: () => (me ? me.email : ""), keep, token, leave };
+    return { on: () => !!me, saved: () => !!read(), email: () => (me ? me.email : ""), keep, token, leave };
   }
   const MEMBER = "internship-report.member";
   const admin = account("internship-report.admin", () => sessionStorage), member = account(MEMBER, () => localStorage);
@@ -134,43 +146,54 @@
 
   /* ---------- เข้าสู่ระบบด้วย Google ----------
      ไปเลือกบัญชีที่หน้าของ Google แล้วกลับมาพร้อมใบยืนยันอีเมล (id_token) ที่ท้ายลิงก์ ฐานข้อมูลตรวจใบนั้นแล้วให้บัญชีกลับมา
-     nonce คือค่าที่สุ่มไว้ในเบราว์เซอร์นี้ ใครได้ใบไปแต่ไม่มีค่านี้ก็เข้าสู่ระบบไม่ได้ */
+     nonce คือค่าที่สุ่มไว้ในเบราว์เซอร์นี้ ใครได้ใบไปแต่ไม่มีค่านี้ก็เข้าสู่ระบบไม่ได้
+     จำไว้ครึ่งชั่วโมงและใช้ได้ครั้งเดียว   ไม่ได้เก็บไว้กับแท็บ เพราะมือถืออาจปิดแท็บทิ้งระหว่างที่สลับไปดูรหัสในแอปอื่น */
 
-  const TRIP = "internship-report.login";
+  const TRIP = "internship-report.login", STAY = 30 * 60000;
+  function trips() {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(TRIP)) || {}; } catch (e) { /* ถือว่าไม่มี */ }
+    return Object.fromEntries(Object.entries(all).filter(([, t]) => t && Math.abs(Date.now() - t.at) < STAY));
+  }
   const hex = a => [...new Uint8Array(a)].map(b => b.toString(16).padStart(2, "0")).join("");
   const random = () => hex(crypto.getRandomValues(new Uint8Array(24)));
 
   // back คือหน้าที่เปิดอยู่ก่อนเข้าสู่ระบบ
   async function goGoogle(back) {
-    const trip = { state: random(), nonce: random(), back };
-    sessionStorage.setItem(TRIP, JSON.stringify(trip));
+    const state = random(), trip = { nonce: random(), back, at: Date.now() };
+    localStorage.setItem(TRIP, JSON.stringify(Object.assign(trips(), { [state]: trip })));
     const nonce = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(trip.nonce)));
     location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
       client_id: client, redirect_uri: location.origin + location.pathname.replace(/[^/]*$/, ""), response_type: "id_token", scope: "openid email",
-      state: trip.state, nonce, hd: MAIL, prompt: "select_account", hl: "th"
+      state, nonce, hd: MAIL, prompt: "select_account", hl: "th"
     }));
   }
 
-  // คืน true เมื่อหน้านี้เปิดขึ้นเพราะกลับมาจาก Google   ถ้าเข้าไม่สำเร็จ เหตุผลอยู่ใน db.note
+  // คืน true เมื่อหน้านี้เปิดขึ้นเพราะกลับมาจาก Google   เข้าได้แล้ว db.fresh เป็น true   เข้าไม่ได้ เหตุผลอยู่ใน db.note
+  // ถ้าเลือกบัญชีที่ไม่ใช่ของมหาวิทยาลัย อีเมลนั้นอยู่ใน db.wrong และไม่มีอะไรถูกส่งไปที่ฐานข้อมูล
   async function cameBack() {
     const got = new URLSearchParams(location.hash.slice(1));
     if (location.hash.startsWith("#/") || !(got.has("id_token") || got.has("error"))) return false;
     const go = hash => history.replaceState(null, "", location.pathname + location.search + hash);
     go("#/login"); // เอาใบยืนยันออกจากที่อยู่ก่อน
-    let trip = null, why = "";
-    try { trip = JSON.parse(sessionStorage.getItem(TRIP)); sessionStorage.removeItem(TRIP); } catch (e) { /* ถือว่าไม่มี */ }
+    const left = trips(), state = got.get("state") || "", trip = Object.prototype.hasOwnProperty.call(left, state) ? left[state] : null;
+    delete left[state];
+    try { if (Object.keys(left).length) localStorage.setItem(TRIP, JSON.stringify(left)); else localStorage.removeItem(TRIP); } catch (e) { /* ใช้ซ้ำไม่ได้อยู่แล้ว ฐานข้อมูลรับใบเดิมครั้งเดียว */ }
     const email = String(inside(got.get("id_token") || "").email || "");
-    if (!trip || trip.state !== got.get("state")) why = "เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง";
+    let why = "", wrong = "";
+    if (!trip) why = "เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง";
     else if (got.has("error")) why = got.get("error") === "access_denied" ? "ยังไม่ได้เข้าสู่ระบบ เพราะกดยกเลิกที่หน้าของ Google" : `Google ไม่ให้เข้าสู่ระบบ (${got.get("error")})`;
-    else if (!email.toLowerCase().endsWith("@" + MAIL)) why = `${email} ไม่ใช่อีเมล @${MAIL} จึงยังดูได้แบบผู้เยี่ยมชม ลองอีกครั้งแล้วเลือกบัญชีมหาวิทยาลัย`;
+    else if (!email.toLowerCase().endsWith("@" + MAIL)) wrong = email || "บัญชีนี้";
     else {
       try {
         member.keep(await ask("/auth/v1/token?grant_type=id_token", { body: { provider: "google", id_token: got.get("id_token"), nonce: trip.nonce } }));
         if (!await look(true)) why = `เข้าสู่ระบบไม่สำเร็จ ฐานข้อมูลยังไม่ให้ ${email} ดูข้อมูลเต็ม`;
       } catch (e) { why = member.on() ? `เข้าสู่ระบบแล้ว แต่โหลดข้อมูลไม่ได้ ${e.message}` : `เข้าสู่ระบบไม่สำเร็จ ${e.kind === "refused" ? `(${e.code || e.status})` : e.message}`; }
     }
-    window.IR.db.note = why;
-    if (!why) go(/^#\//.test(trip.back) ? trip.back : "#/");
+    const back = trip && /^#\/./.test(trip.back) ? trip.back : ""; // หน้าในเว็บนี้เท่านั้น
+    Object.assign(window.IR.db, { note: why, wrong, fresh: !why && !wrong, back });
+    // เริ่มจากหน้าแรกหรือลิงก์ที่ส่งต่อกันมา ให้ไปหน้ารุ่นพี่ จะได้เห็นชื่อและรูปที่เพิ่งเปิดได้ทันที
+    if (window.IR.db.fresh) go(back || "#/people");
     return true;
   }
 
@@ -242,7 +265,7 @@
   const putExtras = async x => ask("/rest/v1/rpc/put_extras", { body: { n: x.names, c: x.contacts }, token: await admin.token() });
 
   window.IR.db = {
-    on, fault, hint, first: FIRST, missed: false, note: "", mail: MAIL, google, ready, send,
+    on, fault, hint, first: FIRST, missed: false, late: false, fresh: false, note: "", wrong: "", back: "", mail: MAIL, google, ready, send,
     admin, member, who, leave, look, goGoogle, login, isAdmin, rows, publish, hold, remove,
     port, byPass, more, openPort, lockPort, refused, portList, setPortPass, dropPortPass, putPort, dropPort, extras, putExtras
   };

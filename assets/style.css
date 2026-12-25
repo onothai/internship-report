@@ -134,6 +134,21 @@ a:hover { color: var(--accent-hover); }
 .nav .btn-main:hover { border-color: var(--accent-hover); background: var(--accent-hover); color: #fff; }
 .menu-btn { display: none; align-self: center; }
 
+/* บัญชี: วงกลมโล่งคือยังไม่ได้เข้าสู่ระบบ วงกลมทึบคือเข้าอยู่   บนมือถืออยู่ข้างปุ่มเมนู เห็นได้ทุกหน้า */
+.me { display: none; flex: none; align-self: center; place-items: center; width: 44px; height: 44px; border-radius: 50%; text-decoration: none; }
+.me-dot { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--accent); font: 600 17px/1 var(--ui); }
+.me-dot.is-in { border-color: var(--accent); background: var(--accent); color: #fff; }
+.me:hover .me-dot { border-color: var(--accent); }
+.me[aria-current] .me-dot { border-color: var(--accent); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--accent); }
+.nav .me-dot { width: 24px; height: 24px; font-size: 13px; }
+
+/* แถบบอกว่าเพิ่งเข้าสู่ระบบสำเร็จ */
+.welcome { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 8px 12px 16px; border: 1px solid var(--accent); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--lift); }
+.welcome p { flex: 1; min-width: 0; color: var(--ink-2); font: 400 15px/1.6 var(--ui); }
+.welcome b { display: block; color: var(--ink); font-size: 17px; }
+.welcome .mail { display: block; }
+.welcome .text-btn { margin-left: 6px; }
+
 .site-foot { border-top: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 400 15px/1.7 var(--ui); }
 .site-foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; padding-block: 32px; }
 .site-foot p { max-width: 56ch; }
@@ -432,9 +447,16 @@ select {
 /* เข้าสู่ระบบ   ปุ่ม Google ใช้สีและตัวอักษรตามที่ Google กำหนด */
 .google { gap: 12px; border-color: #747775; color: #1f1f1f; }
 .google:hover { background: #f8fafd; color: #1f1f1f; }
-.sees { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line-strong); }
+.sign { max-width: 560px; padding: 24px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--lift); }
+.sign-now { display: flex; align-items: center; gap: 12px; color: var(--ink-2); font: 400 15px/1.5 var(--ui); }
+.sign-now b { display: block; color: var(--ink); font-size: 17px; }
+.sees { margin-top: 48px; }
 .sees h2 { font-size: 23px; }
-.sees .rules { margin-block: 12px 20px; }
+.perks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; max-width: 860px; margin-block: 16px 20px; }
+.perks li { display: grid; justify-items: center; padding: 20px 16px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--lift); text-align: center; }
+.perks svg { box-sizing: content-box; margin-bottom: 10px; padding: 13px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.perks b { font: 600 17px/1.5 var(--ui); }
+.perks span { color: var(--ink-2); font: 400 15px/1.5 var(--ui); }
 .sees p { max-width: 62ch; color: var(--ink-2); }
 .other { margin-top: 32px; }
 .other summary { width: fit-content; padding-block: 8px; color: var(--accent); font: 500 16px/1.6 var(--ui); cursor: pointer; }
@@ -636,6 +658,7 @@ code { padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); fon
   .site-head .wrap { flex-wrap: wrap; gap: 0 16px; min-height: 64px; }
   .brand { flex: 1; min-width: 0; min-height: 64px; }
   .menu-btn { display: inline-flex; }
+  .me { display: grid; margin-right: -8px; }
   .nav { display: none; flex-direction: column; width: 100%; padding-block: 8px 16px; border-top: 1px solid var(--line); gap: 0; }
   .nav.open { display: flex; }
   .nav a { min-height: 48px; margin: 0; padding: 0 12px; border-bottom: 0; border-left: 3px solid transparent; }
@@ -673,6 +696,15 @@ code { padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); fon
   .by-field svg { width: 32px; height: 32px; padding: 7px; }
   .by-field b { font-size: 14px; }
   .by-field small { font-size: 13px; }
+
+  .sign { padding: 20px 16px; }
+  .sign .send-row { gap: 10px; }
+  .sign .btn { width: 100%; }
+  .sees { margin-top: 36px; }
+  .perks { gap: 8px; }
+  .perks li { align-content: start; padding: 16px 6px; }
+  .perks b { font-size: 15px; }
+  .perks span { font-size: 14px; }
 
   .panel { padding: 20px 16px 16px; }
   .facade { --most: 12px; --gap: 2px; --col: 10px; --name: 98px; --sum: 20px; }
@@ -758,12 +790,20 @@ code { padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); fon
   .when .t th:last-child, .when .t td:last-child { padding-right: 0; }
 }
 
+@media (max-width: 350px) {
+  .site-head .wrap { column-gap: 8px; }
+  .brand { gap: 8px; }
+  .brand img { width: 28px; height: 28px; }
+  .brand b { font-size: 15px; }
+  .me { margin-right: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 @media print {
-  .site-head .nav, .menu-btn, .site-foot nav, .filters, .icon-btn, .btn, .back, .port-link, .cover > span { display: none !important; }
+  .site-head .nav, .me, .menu-btn, .welcome, .site-foot nav, .filters, .icon-btn, .btn, .back, .port-link, .cover > span { display: none !important; }
   body { background: #fff; }
   .rec, .card { break-inside: avoid; }
   h2 { break-after: avoid; }

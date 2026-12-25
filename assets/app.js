@@ -11,6 +11,8 @@ window.IR.db.ready(function () {
   } = window.IR, DB = window.IR.db;
   const COHORT = Number(document.body.dataset.cohort), CONTACT = (document.body.dataset.contact || "").trim();
   const guest = !!DB.google && !DB.who(); // เข้าสู่ระบบแล้วจะเห็นเพิ่ม
+  const initial = DB.who().slice(0, 1).toUpperCase();
+  const welcome = document.querySelector("[data-welcome]") || document.createElement("div"); // หน้าเก่าที่เบราว์เซอร์จำไว้ยังไม่มีช่องนี้
   const nameless = p => !p.name && !p.form; // ชื่อมีแต่ยังไม่ได้ขออนุญาต   คนที่กรอกฟอร์มแล้วไม่มีชื่อคือเลือกไม่แสดงเอง
 
   const SORTS = { most: "คนไปมากที่สุด", latest: "รุ่นล่าสุดก่อน", name: "ชื่อ ก ถึง ฮ" };
@@ -242,7 +244,7 @@ window.IR.db.ready(function () {
             ${icon("search")}<input type="search" name="q" aria-label="ค้นหาที่ฝึกงาน" placeholder="บริษัท ตำแหน่ง เครื่องมือ" autocomplete="off">
             <button class="btn btn-main" type="submit">ค้นหา</button>
           </form>
-          <p class="hero-links"><a href="#/places">ดูทั้ง ${places.length} แห่ง</a><a href="#/people">${named ? "ดูรายชื่อรุ่นพี่" : `ดูรุ่นพี่ทั้ง ${people.length} คน`}</a><a href="#/add">เพิ่มข้อมูลของคุณ</a>${guest ? '<a class="narrow" href="#/login">เข้าสู่ระบบดูพอร์ต</a>' : ""}</p>
+          <p class="hero-links"><a href="#/places">ดูทั้ง ${places.length} แห่ง</a><a href="#/people">${people.some(coverOf) ? `ดูพอร์ตรุ่นพี่ ${people.length} คน` : named ? "ดูรายชื่อรุ่นพี่" : `ดูรุ่นพี่ทั้ง ${people.length} คน`}</a><a href="#/add">เพิ่มข้อมูลของคุณ</a>${guest ? '<a class="narrow" href="#/login">เข้าสู่ระบบดูพอร์ต</a>' : ""}</p>
         </div>
         <section class="by-field" aria-labelledby="by-field-h"><h2 id="by-field-h">เลือกตามสายงาน</h2>
           <ul>${fieldsByMost.map(k => [k, fieldHtml(k), inField(k), `#/places?field=${k}`]).filter(a => a[2]).concat([["all", "ทุกสายงาน", places.length, "#/places"]])
@@ -626,9 +628,11 @@ window.IR.db.ready(function () {
 
   /* ---------- เข้าสู่ระบบ ---------- */
 
-  let before = "#/"; // หน้าที่เปิดอยู่ก่อนมาหน้าเข้าสู่ระบบ
+  let before = DB.back || "#/"; // หน้าที่เปิดอยู่ก่อนมาหน้าเข้าสู่ระบบ
   // Google ไม่ให้เข้าสู่ระบบในเบราว์เซอร์ที่ฝังอยู่ในแอป   LINE มีคำสั่งให้เปิดลิงก์ในเบราว์เซอร์ของเครื่องได้
   const UA = navigator.userAgent, inLine = /\bLine\//i.test(UA), inApp = inLine || /FBA[NV]|FB_IAB|Instagram|MicroMessenger|TikTok|musical_ly|; wv\)/i.test(UA);
+  // Chrome บน iPhone ขึ้นแถบบอกบัญชีของแอปเองทุกครั้งที่เปิดจากแอปอื่น คนจึงเข้าใจว่าเข้าเว็บนี้ด้วยบัญชีนั้นแล้ว
+  const chromeBar = /\bCriOS\//.test(UA) ? "ถ้า Chrome ขึ้นแถบ “ลงชื่อเข้าใช้ด้วย” พร้อมอีเมลอื่น นั่นคือบัญชีของแอป Chrome ยังไม่ใช่การเข้าสู่ระบบของเว็บนี้" : "";
   const GOOGLE = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ea4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285f4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#fbbc05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34a853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
   // ปุ่มเข้าสู่ระบบ ใช้ทั้งหน้าเข้าสู่ระบบและหน้าพอร์ตที่ยังล็อกอยู่   back คือหน้าที่จะกลับไปเมื่อเข้าได้แล้ว
@@ -637,27 +641,33 @@ window.IR.db.ready(function () {
     const [button, hint] = inLine ? [`<a class="btn btn-main" href="${esc(open)}">${icon("out")}เปิดใน Chrome หรือ Safari</a>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของ LINE เปิดในเบราว์เซอร์ก่อนแล้วกดเข้าสู่ระบบที่นั่น"]
       : inApp ? [`<button class="btn btn-main" type="button" data-copy-link="${esc(here)}">${icon("copy")}<span>คัดลอกลิงก์</span></button>`, "Google ไม่ให้เข้าสู่ระบบในหน้าต่างของแอปนี้ คัดลอกลิงก์ไปเปิดใน Chrome หรือ Safari แล้วกดเข้าสู่ระบบที่นั่น"]
       : [`<button class="btn google" type="button" data-google="${esc(back)}">${GOOGLE}ลงชื่อเข้าใช้ด้วย Google</button>`, `ใช้บัญชี @${esc(DB.mail)} ถ้าขึ้นหน้าล็อกอินของมหาวิทยาลัย ให้ใส่ <span class="nb">SU IT account</span> ตามปกติ เว็บได้แค่อีเมลของคุณ ไม่เห็นรหัสผ่าน <a href="privacy.html">เว็บเก็บอะไรบ้าง</a>`];
-    return `<div class="send sign"><p class="said is-bad" role="status" data-said-login>${esc(text)}</p><div class="send-row">${button}${extra || ""}</div><p class="hint">${hint}</p></div>`;
+    return `<div class="send sign"><p class="sign-now"><span class="me-dot">${icon("user")}</span><span><b>ยังไม่ได้เข้าสู่ระบบ</b>ตอนนี้ดูแบบผู้เยี่ยมชม</span></p>
+      <p class="said is-bad" role="status" data-said-login>${esc(text)}</p><div class="send-row">${button}${extra || ""}</div><p class="hint">${hint}</p>${chromeBar && `<p class="hint">${chromeBar}</p>`}</div>`;
   }
 
   function loginPage() {
-    const me = DB.who(), note = DB.note;
-    DB.note = "";
+    const me = DB.who(), { note, wrong } = DB;
+    DB.note = DB.wrong = "";
     if (me) {
-      main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>บัญชีของคุณ</h1><p class="lead">เข้าสู่ระบบด้วย <b class="mail">${esc(me)}</b> ${DB.admin.on() ? 'ในฐานะผู้ดูแล จนกว่าจะปิดแท็บนี้' : "ดูรูปพอร์ตเต็ม ชื่อรุ่นพี่ และช่องทางติดต่อได้ครบ"}</p></div>
-        <div class="send"><p class="said is-bad" role="status">${esc(note)}</p>
-          <div class="send-row"><a class="btn btn-main" href="#/people">ดูรายชื่อรุ่นพี่</a>${DB.admin.on() ? '<a class="btn" href="review.html">ไปหน้าตรวจ</a>' : ""}<button class="btn" type="button" data-leave>ออกจากระบบ</button></div>
+      main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>บัญชีของคุณ</h1></div>
+        <div class="send sign"><p class="sign-now"><span class="me-dot is-in">${esc(initial)}</span><span><b>เข้าสู่ระบบแล้ว</b><span class="mail">${esc(me)}</span></span></p>
+          <p>${DB.admin.on() ? "ในฐานะผู้ดูแล จนกว่าจะปิดแท็บนี้" : "ดูรูปพอร์ตเต็ม ชื่อรุ่นพี่ และช่องทางติดต่อได้ครบ"}</p>
+          <p class="said is-bad" role="status">${esc(note)}</p>
+          <div class="send-row"><a class="btn btn-main" href="#/people">ดูพอร์ตรุ่นพี่</a>${DB.admin.on() ? '<a class="btn" href="review.html">ไปหน้าตรวจ</a>' : ""}<button class="btn" type="button" data-leave>ออกจากระบบ</button></div>
           ${DB.admin.on() ? "" : '<p class="hint">เครื่องนี้จะจำไว้จนกว่าจะกดออกจากระบบ ถ้าใช้เครื่องร่วมกับคนอื่น ให้ออกเมื่อดูเสร็จ</p>'}</div></div>`;
       return "บัญชีของคุณ";
     }
     if (!DB.google) return notFound("เข้าสู่ระบบจากหน้านี้ไม่ได้", /^http/.test(location.protocol) ? "ผู้ดูแลยังไม่ได้เปิดให้เข้าสู่ระบบ" : "หน้านี้ใช้ได้บนเว็บออนไลน์เท่านั้น");
     const ports = people.filter(portOf).length, more = places.filter(x => DB.more(x.id)).length;
-    main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>เข้าสู่ระบบ</h1><p class="lead">ใช้อีเมลมหาวิทยาลัย <span class="nb">@${esc(DB.mail)}</span> แล้วดูได้ครบทุกอย่างบนเว็บนี้</p></div>
-      ${signIn(before, note, `<a class="btn" href="${esc(before)}">ดูต่อแบบผู้เยี่ยมชม</a>`)}
-      <section class="sees"><h2>เข้าสู่ระบบแล้วเห็นเพิ่ม</h2><ul class="rules">
-        <li>รูปพอร์ตเต็มของรุ่นพี่${ports ? ` ${ports} คน` : ""}</li><li>ชื่อรุ่นพี่ จะได้รู้ว่าถามใครต่อได้</li>${more ? `<li>ช่องทางติดต่อของอีก ${more} แห่ง</li>` : ""}</ul>
+    const title = wrong ? "เข้าด้วยบัญชีนี้ไม่ได้" : "เข้าสู่ระบบ";
+    main.innerHTML = `<div class="wrap page"><div class="page-head"><h1>${title}</h1><p class="lead">${wrong
+        ? `<b class="mail">${esc(wrong)}</b> ไม่ใช่อีเมลของมหาวิทยาลัย เว็บนี้ให้เข้าได้เฉพาะ <span class="nb">@${esc(DB.mail)}</span> กดปุ่ม Google อีกครั้งแล้วเลือกบัญชีมหาวิทยาลัย`
+        : `ใช้อีเมลมหาวิทยาลัย <span class="nb">@${esc(DB.mail)}</span> แล้วดูได้ครบทุกอย่างบนเว็บนี้`}</p></div>
+      ${signIn(before, note, `<a class="btn" href="${esc(before.startsWith("#/port/") ? "#/people" : before)}">ดูต่อแบบผู้เยี่ยมชม</a>`)}
+      <section class="sees"><h2>เข้าสู่ระบบแล้วเห็นเพิ่ม</h2><ul class="perks">
+        <li>${icon("design")}<b>รูปพอร์ตเต็ม</b><span>ของรุ่นพี่${ports ? ` ${ports} คน` : ""}</span></li><li>${icon("user")}<b>ชื่อรุ่นพี่</b><span>จะได้รู้ว่าถามใครต่อได้</span></li>${more ? `<li>${icon("mail")}<b>ช่องทางติดต่อ</b><span>ของอีก ${more} แห่ง</span></li>` : ""}</ul>
         <p>ผู้เยี่ยมชมค้นหาที่ฝึกงาน อ่านว่ารุ่นพี่ทำอะไร และเพิ่มข้อมูลของตัวเองได้โดย<span class="nb">ไม่ต้องเข้าสู่ระบบ</span></p></section></div>`;
-    return "เข้าสู่ระบบ";
+    return title;
   }
 
 
@@ -828,7 +838,7 @@ window.IR.db.ready(function () {
     const title = draw(r);
     document.title = title ? `${title} | Internship Report` : "Internship Report | ที่ฝึกงานของรุ่นพี่";
     const section = { place: "places", person: "people", port: "people" }[r.page] || r.page;
-    document.querySelectorAll(".nav a").forEach(a => (a.dataset.page === section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+    document.querySelectorAll(".nav a, .me").forEach(a => (a.dataset.page === section ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
     closeMenu();
     showSaved();
     if (moved) {
@@ -861,6 +871,7 @@ window.IR.db.ready(function () {
     spots[here] = window.scrollY;
     const [k, back] = stamp();
     here = k;
+    welcome.textContent = "";
     place(render(true), back);
   });
   window.addEventListener("pagehide", () => {
@@ -880,6 +891,8 @@ window.IR.db.ready(function () {
     if ((b = hit("[data-google]"))) DB.goGoogle(b.dataset.google).catch(() => { said.textContent = "เบราว์เซอร์นี้ปิดการจดจำข้อมูลของเว็บไว้ จึงเข้าสู่ระบบไม่ได้ ลองเปิดนอกโหมดส่วนตัว"; });
     else if ((b = hit("[data-copy-link]"))) window.IR.form.copy(location.origin + location.pathname + b.dataset.copyLink).then(ok => { b.querySelector("span").textContent = ok ? "คัดลอกแล้ว" : "คัดลอกไม่ได้"; });
     else if ((b = hit("[data-leave]"))) { b.disabled = true; b.textContent = "กำลังออก"; DB.leave().then(() => { history.replaceState(null, "", location.pathname + location.search + "#/"); location.reload(); }); }
+    else if (hit("[data-welcome-off]")) welcome.textContent = "";
+    else if (hit("[data-reload]")) location.reload();
     else if ((b = hit("[data-save]"))) toggleSave(b.dataset.save);
     else if ((b = hit("[data-unsave]"))) { toggleSave(b.dataset.unsave); render(true); }
     else if (hit("[data-unsave-all]")) { saved.slice().forEach(toggleSave); render(true); }
@@ -896,9 +909,20 @@ window.IR.db.ready(function () {
     box.hidden = false;
   }
   document.querySelector("[data-missed]").hidden = !DB.missed;
-  const account = document.querySelector("[data-account]");
-  account.hidden = !guest && !DB.who();
-  account.classList.toggle("btn-main", guest);
-  account.innerHTML = guest ? "เข้าสู่ระบบ" : `${icon("user")}บัญชี`;
+
+  // บัญชีบนหัวเว็บ: ปุ่มกลม (.me) อยู่นอกเมนู มือถือจึงเห็นตลอดว่าเข้าสู่ระบบอยู่หรือเปล่า   อีกปุ่มอยู่ในเมนู
+  document.querySelectorAll("[data-account]").forEach(a => {
+    a.hidden = !guest && !DB.who();
+    if (a.matches(".me")) {
+      a.setAttribute("aria-label", guest ? "เข้าสู่ระบบ" : `บัญชีของคุณ เข้าสู่ระบบอยู่ด้วย ${DB.who()}`);
+      a.innerHTML = `<span class="me-dot${guest ? "" : " is-in"}">${guest ? icon("user") : esc(initial)}</span>`;
+    } else {
+      a.classList.toggle("btn-main", guest);
+      a.innerHTML = guest ? "เข้าสู่ระบบ" : `<span class="me-dot is-in" aria-hidden="true">${esc(initial)}</span>บัญชี`;
+    }
+  });
+  if (DB.fresh || DB.late) welcome.innerHTML = `<div class="wrap"><div class="welcome${DB.fresh ? "" : " is-late"}"><span class="me-dot is-in" aria-hidden="true">${DB.fresh ? icon("check") : esc(initial)}</span>${DB.fresh
+    ? `<p><b>เข้าสู่ระบบแล้ว</b><span class="mail">${esc(DB.who())}</span> <span>ดูรูปพอร์ต ชื่อรุ่นพี่ และช่องทางติดต่อได้ครบแล้ว</span></p>`
+    : '<p><b>เข้าสู่ระบบอยู่ แต่ยังโหลดชื่อและรูปไม่ได้</b><span>ตรวจอินเทอร์เน็ตแล้ว<button class="text-btn" type="button" data-reload>โหลดอีกครั้ง</button></span></p>'}<button class="icon-btn" type="button" aria-label="ปิดข้อความนี้" data-welcome-off>${icon("x")}</button></div></div>`;
   place(render(false), returning);
 });
