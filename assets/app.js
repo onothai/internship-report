@@ -8,7 +8,7 @@ window.IR.db.ready(function () {
   const {
     FIELDS, VIA, TYPES, MONTHS_FULL, FACTS, esc, safeUrl, own, uniq, byThai, listTh, gap, fieldName, soft, fieldHtml, nameHtml, tally, norm, tokens, has,
     dateParts, span, period, effort, icon, cohort, placeLink, outLink, host, logo, contactValue, contactIcon, applied, source, portOf, record, facts
-  } = window.IR;
+  } = window.IR, DB = window.IR.db;
 
   const SORTS = { most: "คนไปมากที่สุด", latest: "รุ่นล่าสุดก่อน", name: "ชื่อ ก ถึง ฮ" };
   const PEOPLE_SORTS = { latest: "รุ่นล่าสุดก่อน", name: "ชื่อ ก ถึง ฮ", place: "ที่ฝึกงาน" };
@@ -469,9 +469,11 @@ window.IR.db.ready(function () {
 
   const personHref = p => (p.place ? `#/place/${encodeURIComponent(p.place.id)}?who=${p.key}` : `#/person/${p.key}`);
 
+  // รูปในฐานข้อมูลไม่มีปุ่มเปิดเฉพาะรูป เพราะที่อยู่ของรูปมีกุญแจอยู่ ส่งต่อแล้วคนอื่นเปิดได้โดยไม่ต้องใส่รหัส
   function portPage(r) {
     const p = people.find(o => o.key === r.id), port = p && portOf(p);
     if (!port) return notFound("ไม่มีรูปพอร์ตนี้", "ลิงก์อาจพิมพ์ผิด หรือรูปถูกเอาออกไปแล้ว");
+    if (port.locked) return portGate(p);
     const all = byYear(p.y).filter(portOf).sort((a, b) => a.p - b.p), i = all.indexOf(p);
     const step = (o, dir, text) => (o ? `<a class="btn" href="#/port/${esc(o.key)}">${dir === "prev" ? icon("prev") : ""}<span><small>${text}</small>${esc(label(o))}</span>${dir === "next" ? icon("next") : ""}</a>` : "<span></span>");
     main.innerHTML = `<div class="wrap page">
@@ -479,10 +481,14 @@ window.IR.db.ready(function () {
       <header class="port-head">
         <div><h1>${nameHtml(label(p))}</h1><p class="lead">${esc(p.role)}${p.place ? ` ที่ ${placeLink(p.place)}` : ""}</p><p class="small">${esc(source(p))} (คนที่ ${i + 1} จาก ${all.length} คนของรุ่นที่มีรูปพอร์ต)</p></div>
         <div class="port-tools"><button class="btn" type="button" data-zoom aria-pressed="false">${icon("zoom")}<span>ขยาย</span></button>
-          <a class="btn" href="${esc(port.full)}" target="_blank" rel="noopener">${icon("out")}เปิดเฉพาะรูป</a></div>
+          ${port.kept ? "" : `<a class="btn" href="${esc(port.full)}" target="_blank" rel="noopener">${icon("out")}เปิดเฉพาะรูป</a>`}</div>
       </header>
       <div class="sheet" tabindex="0" role="region" aria-label="รูปพอร์ต เลื่อนดูได้เมื่อขยาย"><img src="${esc(port.full)}" alt="หน้าพอร์ตฝึกงานของ ${esc(label(p))}"${p.port ? "" : ' width="1584" height="2242"'}></div>
       <nav class="port-nav" aria-label="พอร์ตของคนอื่นในรุ่น">${step(all[i - 1], "prev", "คนก่อนหน้า")}${step(all[i + 1], "next", "คนถัดไป")}</nav>
+      <div class="port-foot">
+        ${port.kept ? '<p class="small">ใช้เครื่องร่วมกับคนอื่น <button class="text-btn" type="button" data-lock>ล็อกรูปพอร์ตในเครื่องนี้</button></p>' : ""}
+        ${DB.who() && !p.port ? '<p class="small">คุณเป็นผู้ดูแล <button class="text-btn" type="button" data-drop-port>ลบรูปนี้ออกจากเว็บ</button> <span role="status"></span></p>' : ""}
+      </div>
     </div>`;
 
     // กดที่รูปหรือปุ่มเพื่อขยาย จุดที่กดจะอยู่ตรงเดิม
@@ -499,8 +505,63 @@ window.IR.db.ready(function () {
     };
     img.addEventListener("click", e => zoom(e.clientX, e.clientY));
     btn.addEventListener("click", () => { const a = sheet.getBoundingClientRect(); zoom(a.left + a.width / 2, a.top); });
-    img.addEventListener("error", () => { sheet.outerHTML = '<p class="empty">ไม่พบไฟล์รูปของพอร์ตนี้</p>'; btn.hidden = true; });
+    img.addEventListener("error", async () => {
+      if (port.kept && await DB.refused(p)) {
+        DB.lockPort();
+        if (img.isConnected) portGate(p, "รหัสเดิมใช้ไม่ได้แล้ว ใส่รหัสใหม่");
+        return;
+      }
+      sheet.outerHTML = `<p class="empty">${port.kept ? "โหลดรูปไม่ได้ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่" : "ไม่พบไฟล์รูปของพอร์ตนี้"}</p>`;
+      btn.hidden = true;
+    });
+
+    const lock = main.querySelector("[data-lock]"), drop = main.querySelector("[data-drop-port]");
+    if (lock) lock.addEventListener("click", () => { DB.lockPort(); render(true); });
+    if (drop) drop.addEventListener("click", async () => {
+      if (!drop.dataset.sure) { drop.dataset.sure = "1"; drop.textContent = "กดอีกครั้งเพื่อลบถาวร"; return; }
+      drop.disabled = true;
+      try { await DB.dropPort(p.y, p.p); }
+      catch (e) { drop.disabled = false; drop.nextElementSibling.textContent = e.message; return; }
+      if (!sheet.isConnected) return;
+      const done = document.createElement("p");
+      done.className = "empty"; done.tabIndex = -1;
+      done.textContent = `ลบรูปนี้ออกจากเว็บแล้ว ให้ลบไฟล์ ${p.y}/${p.p}.webp กับ ${p.y}/${p.p}-s.webp ในโฟลเดอร์ port ของเครื่องคุณด้วย ไม่อย่างนั้นรูปจะกลับมาเมื่อเพิ่มรูปครั้งหน้า`;
+      sheet.replaceWith(done); done.focus();
+      main.querySelector(".port-tools").remove(); main.querySelector(".port-foot").remove();
+    });
     return `พอร์ตของ ${label(p)}`;
+  }
+
+  // รูปในฐานข้อมูลต้องใส่รหัสก่อน ใส่ถูกแล้ววาดหน้าเดิมใหม่เป็นรูป
+  function portGate(p, text) {
+    main.innerHTML = `<div class="wrap page">
+      <a class="back" href="${esc(personHref(p))}">${icon("back")}สรุปของรุ่นพี่คนนี้</a>
+      <div class="page-head"><h1>ใส่รหัสเพื่อดูพอร์ต</h1><p class="lead">พอร์ตของ ${esc(label(p))}${p.place ? ` ที่ ${placeLink(p.place)}` : ""} ในรูปมีชื่อและรูปถ่าย และบางหน้ามีเบอร์โทรหรืออีเมล จึงเปิดให้เฉพาะคนที่มีรหัส</p></div>
+      <form class="send gate" novalidate>
+        <div class="field"><label for="port-pass">รหัสดูพอร์ต</label><input id="port-pass" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="port-pass-h"></div>
+        <div class="send-row"><button class="btn btn-main" type="submit">เปิดดู</button></div>
+        <p class="said" role="status"></p>
+        <p class="hint" id="port-pass-h">ขอรหัสจากผู้ดูแลเว็บ ใส่ครั้งเดียวดูพอร์ตได้ทุกคนไป 12 ชั่วโมงในเครื่องนี้</p>
+      </form></div>`;
+    const form = main.querySelector("form"), input = form.querySelector("input"), b = form.querySelector("button"), said = form.querySelector(".said");
+    const say = (t, bad) => { said.textContent = t; said.classList.toggle("is-bad", !!bad); };
+    say(text || "", true);
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (b.disabled) return;
+      if (!input.value.trim()) { say("ใส่รหัสก่อน", true); input.focus(); return; }
+      b.disabled = true;
+      say("กำลังตรวจรหัส");
+      try {
+        const ok = await DB.openPort(input.value);
+        if (!form.isConnected) return; // เปิดหน้าอื่นไปแล้ว
+        if (ok) { render(true); window.scrollTo(0, 0); return; }
+        say("รหัสไม่ถูก ดูตัวพิมพ์เล็กและใหญ่แล้วลองใหม่", true);
+      } catch (err) { say(err.message + (err.kind === "off" ? " ตรวจอินเทอร์เน็ตแล้วลองใหม่" : ""), true); }
+      b.disabled = false;
+      input.focus();
+    });
+    return "ใส่รหัสเพื่อดูพอร์ต";
   }
 
 
@@ -624,7 +685,7 @@ window.IR.db.ready(function () {
       ${noted.length ? `<section><h2>รายการที่มีหมายเหตุ</h2><ul>${noted.map(p => `<li>รหัส ${p.y} หน้า ${esc(p.p)}: ${esc(p.note)}</li>`).join("")}</ul></section>` : ""}
       <section><h2>ข้อมูลส่วนตัว</h2><p>ข้อความบนเว็บมีแค่${named ? "ชื่อ " : ""}ตำแหน่งและประสบการณ์ของรุ่นพี่ ไม่ได้นำรหัสนักศึกษา เบอร์โทรและอีเมลส่วนตัว วันเกิด หรือเกรดมาใส่</p>
         ${hidden ? `<p>รุ่นพี่ ${hidden} คนไม่แสดงชื่อ เพราะยังไม่ได้ขออนุญาตเจ้าของ</p>` : ""}
-        ${shown ? `<p>รูปพอร์ตเต็มของ ${shown} คนแสดงตามต้นฉบับ จึงมีรูปถ่ายของเจ้าของ และบางหน้ามีรหัสนักศึกษา เบอร์โทร หรืออีเมลอยู่ในรูป</p>` : ""}
+        ${shown ? `<p>รูปพอร์ตเต็มของ ${shown} คนแสดงตามต้นฉบับ จึงมี${named ? "" : "ชื่อและ"}รูปถ่ายของเจ้าของ และบางหน้ามีรหัสนักศึกษา เบอร์โทร หรืออีเมลอยู่ในรูป${people.some(p => (portOf(p) || {}).kept) ? " เปิดดูได้เฉพาะคนที่มีรหัสจากผู้ดูแลเว็บ" : ""}</p>` : ""}
         <p>ถ้าเป็นเจ้าของข้อมูลและอยากให้แก้หรือลบ ให้แจ้งผู้ดูแลเว็บ${contact ? `ที่ ${contactValue(["", contact])}` : ""}</p></section>
       <section><h2>เพิ่มข้อมูลของคุณ</h2><p>ไปฝึกงานมาแล้วและอยากเล่าให้รุ่นน้องฟัง <a href="form.html">กรอกฟอร์มข้อมูลฝึกงาน</a> เลือกได้ว่าจะแสดงชื่อจริงหรือไม่</p></section>
     </div></div>`;

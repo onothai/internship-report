@@ -1,5 +1,6 @@
 /* ติดต่อฐานข้อมูล Supabase ตามที่อยู่ใน data/supabase.js
    form.html ส่งคำตอบเข้า   review.html ล็อกอินแล้วตรวจ   index.html ดึงคนที่ขึ้นเว็บแล้วมารวมกับไฟล์ใน data
+   รูปพอร์ตก็อยู่ที่นี่ ต้องใส่รหัสก่อนดู
    ใครทำอะไรได้กำหนดไว้ที่ฐานข้อมูล (supabase/setup.sql) ไม่ได้อยู่ที่ไฟล์นี้ */
 (function () {
   "use strict";
@@ -24,6 +25,7 @@
   const SAY = {
     off: "ต่อฐานข้อมูลไม่ได้", busy: "มีคนใช้พร้อมกันมาก รอสักครู่แล้วลองใหม่", key: "คีย์ใน data/supabase.js ไม่ถูก",
     setup: "ยังไม่ได้สร้างตาราง ให้รันไฟล์ supabase/setup.sql ใน SQL Editor ของ Supabase ก่อน", full: "มีคำตอบรอตรวจเต็มแล้ว",
+    tries: "ใส่รหัสผิดหลายครั้งเกินไป รอ 10 นาทีแล้วลองใหม่",
     login: "หมดเวลาเข้าสู่ระบบ ให้เข้าสู่ระบบอีกครั้ง", wrong: "อีเมลหรือรหัสผ่านไม่ถูก", unconfirmed: "บัญชีนี้ยังไม่ได้ยืนยันอีเมล",
     denied: "ไม่มีสิทธิ์ หรือรายการนี้ถูกลบไปแล้ว", refused: "ฐานข้อมูลไม่รับข้อมูลนี้"
   };
@@ -44,8 +46,9 @@
     if (r.ok) return data;
     const code = String((data && (data.error_code || data.code)) || ""), more = { status: r.status, code };
     if (r.status >= 500) throw fail("off", more); // โปรเจกต์ที่หยุดอยู่ตอบ 540
+    if (data && /too many tries/.test(data.message)) throw fail("tries", more);
     if (r.status === 429) throw fail("busy", more);
-    if (/^(PGRST205|42P01)$/.test(code)) throw fail("setup", more);
+    if (/^(PGRST20[25]|42P01)$/.test(code)) throw fail("setup", more);
     if (data && /too many answers waiting/.test(data.message)) throw fail("full", more);
     if (code === "42501" || r.status === 403) throw fail("denied", more);
     if (r.status === 401) throw fail(o.token ? "login" : "key", more);
@@ -68,8 +71,36 @@
   }
   function ready(start) {
     if (!on) { start(); return; }
-    web().then(merge, () => { window.IR.db.missed = true; }).then(start); // ต่อไม่ได้ ใช้ไฟล์อย่างเดียว
+    const pics = window.PORTS ? null : portList().then(() => (me && ports.set_at && !opened() ? openPort("") : null)).catch(() => {}); // เครื่องที่มีโฟลเดอร์ port ใช้รูปในเครื่อง
+    Promise.all([web().then(merge, () => { window.IR.db.missed = true; }), pics]).then(() => start()); // ต่อไม่ได้ ใช้ไฟล์อย่างเดียว
   }
+
+
+  /* ---------- รูปพอร์ต ----------
+     ใส่รหัสถูกแล้วได้กุญแจที่เปิดรูปได้ 12 ชั่วโมง เก็บกุญแจไว้ในเบราว์เซอร์นี้ ไม่ได้เก็บรหัส */
+
+  const OPEN = "internship-report.port";
+  let ports = { set_at: null, pages: {} }, pass = "";
+  try { pass = localStorage.getItem(OPEN) || ""; } catch (e) { /* อ่านไม่ได้ ใส่รหัสใหม่ */ }
+  const opened = () => Number(pass.split(".")[0]) * 1000 > Date.now();
+  function lockPort(k) {
+    pass = k || "";
+    try { if (pass) localStorage.setItem(OPEN, pass); else localStorage.removeItem(OPEN); } catch (e) { /* ใช้ได้จนโหลดหน้าใหม่ */ }
+  }
+  const portList = async () => (ports = await ask("/rest/v1/rpc/port_list", { wait: 6000 }));
+  const picture = (p, small) => `/rest/v1/rpc/port?y=${p.y}&p=${p.p}&s=${small}&k=${pass}&apikey=${key}`;
+  // รูปของคนหนึ่ง   ไม่มีรูปหรือยังไม่ได้ตั้งรหัสคืนค่าว่าง
+  function port(p) {
+    if (!ports.set_at || !(ports.pages[p.y] || []).includes(Number(p.p))) return null;
+    return opened() ? { kept: true, full: url + picture(p, false), small: url + picture(p, true) } : { kept: true, locked: true };
+  }
+  // คืน true เมื่อรหัสถูก   ผู้ดูแลที่เข้าสู่ระบบอยู่ไม่ต้องใส่รหัส
+  async function openPort(text) {
+    lockPort(await ask("/rest/v1/rpc/open_port", { body: { pass: text }, token: me ? await token().catch(() => "") : "" }));
+    return !!pass;
+  }
+  // รูปไม่ขึ้นเพราะกุญแจใช้ไม่ได้แล้วหรือเปล่า เช่น เพิ่งมีการเปลี่ยนรหัส
+  const refused = p => ask(picture(p, true)).then(() => false, e => e.kind === "denied");
 
 
   /* ---------- ผู้ดูแล ----------
@@ -114,5 +145,19 @@
   }
   const hold = id => one("PATCH", id, { status: "new" }), remove = id => one("DELETE", id);
 
-  window.IR.db = { on, fault, first: FIRST, missed: false, ready, send, places, login, logout, who: () => (me ? me.email : ""), isAdmin, rows, publish, hold, remove };
+  // รูปพอร์ต   ตั้งรหัสใหม่แล้วทุกคนต้องใส่รหัสใหม่ ยกเว้นเครื่องที่ตั้ง
+  const setPortPass = async text => { lockPort(await ask("/rest/v1/rpc/set_port_pass", { body: { pass: text }, token: await token() })); await portList(); };
+  async function putPort(y, p, s, b) {
+    await ask("/rest/v1/rpc/put_port", { body: { y, p, s, b }, token: await token(), wait: 60000 });
+    (ports.pages[y] = ports.pages[y] || []).push(p);
+  }
+  async function dropPort(y, p) {
+    await ask("/rest/v1/rpc/drop_port", { body: { y, p }, token: await token() });
+    ports.pages[y] = (ports.pages[y] || []).filter(n => n !== Number(p));
+  }
+
+  window.IR.db = {
+    on, fault, first: FIRST, missed: false, ready, send, places, login, logout, who: () => (me ? me.email : ""), isAdmin, rows, publish, hold, remove,
+    port, openPort, lockPort, refused, portList, setPortPass, putPort, dropPort
+  };
 })();

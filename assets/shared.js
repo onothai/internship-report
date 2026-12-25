@@ -105,6 +105,7 @@ window.IR = (function () {
     chat: '<path d="M9 3.5c3.55 0 6.25 2.2 6.25 5s-2.7 5-6.25 5c-.65 0-1.3-.07-1.9-.22L4.5 14.75v-2.6c-1.1-.9-1.75-2.2-1.75-3.65 0-2.8 2.7-5 6.25-5z"/>',
     fb: '<path d="M12 3.25h-1.25c-1.5 0-2.5 1-2.5 2.5v9M5.75 8.5h5.5"/>',
     web: '<circle cx="9" cy="9" r="6.25"/><path d="M2.75 9h12.5M9 2.75c1.75 1.8 2.6 3.9 2.6 6.25S10.75 13.45 9 15.25C7.25 13.45 6.4 11.35 6.4 9S7.25 4.55 9 2.75z"/>',
+    lock: '<rect x="3.75" y="8" width="10.5" height="7" rx="1.25"/><path d="M6 8V6a3 3 0 0 1 6 0v2M9 11v1.25"/>',
     brief: '<rect x="2.75" y="5.75" width="12.5" height="8.75" rx="1.5"/><path d="M6.5 5.75V4.5c0-.4.35-.75.75-.75h3.5c.4 0 .75.35.75.75v1.25M2.75 9.5h12.5"/>'
   };
   const icon = n => `<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -188,12 +189,13 @@ window.IR = (function () {
   const source = p => (p.form ? `กรอกเองผ่านฟอร์ม ${monthOf(p.form)}` : `พอร์ตรหัส ${p.y} หน้า ${p.p}`);
 
   // รูปพอร์ตเต็ม: รุ่นที่มีไฟล์ PDF ใช้เลขหน้า ส่วนคนที่กรอกฟอร์มใช้ชื่อไฟล์ในช่อง port
-  // ถ้าไม่มี port/index.js จะไม่มี window.PORTS แล้วรุ่นที่มีไฟล์ PDF จะไม่มีรูปพอร์ต
+  // ถ้าไม่มี port/index.js จะไม่มี window.PORTS แล้วใช้รูปในฐานข้อมูลแทน ซึ่งต้องใส่รหัสก่อนดู
   function portOf(p) {
     if (p.name === ANON) return null;
     if (p.port) return { full: `port/${p.port}`, small: `port/${p.port}` };
     const pages = !p.form && window.PORTS && window.PORTS[p.y];
-    return pages && p.p >= pages[0] && p.p <= pages[1] ? { full: `port/${p.y}/${p.p}.webp`, small: `port/${p.y}/${p.p}-s.webp` } : null;
+    if (!pages) return window.IR.db.port(p);
+    return p.p >= pages[0] && p.p <= pages[1] ? { full: `port/${p.y}/${p.p}.webp`, small: `port/${p.y}/${p.p}-s.webp` } : null;
   }
 
   // บันทึกประสบการณ์ของรุ่นพี่ 1 คน   alone ใช้เมื่อแสดงคนเดียว จึงต้องบอกที่ฝึกงานและเรื่องก่อนสมัครด้วย
@@ -207,14 +209,14 @@ window.IR = (function () {
       ["เครื่องมือ", p.tools.map(t => `<a href="#/places?tool=${encodeURIComponent(t)}">${esc(t)}</a>`).join(", ")],
       ["สมัครทาง", esc(applied(p))]
     ].concat(alone ? FACTS.map(([k, text]) => [k, esc(text(p))]) : [], p.form ? [["ฝากถึงรุ่นน้อง", esc(p.note)]] : []).filter(l => l[1]);
-    return `<article class="rec${port ? " has-port" : ""}" id="who-${esc(p.key)}">
+    return `<article class="rec${port && !port.locked ? " has-port" : ""}" id="who-${esc(p.key)}">
       <header>
         <div><${h} tabindex="-1">${esc(p.role)}</${h}>${who ? `<p>${who}</p>` : ""}</div>
         <span class="y">${cohort(p.y)}</span>
       </header>
       <dl>${lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
       <p class="small note">${p.note && !p.form ? esc(p.note) + "<br>" : ""}ที่มา: ${esc(source(p))}${alone && p.place ? ` ฝึกที่ ${placeLink(p.place)}` : ""}</p>
-      ${port ? `<a class="port-link" href="#/port/${esc(p.key)}"><img src="${esc(port.small)}" alt="" width="320" height="453" loading="lazy"><span>ดูพอร์ตเต็ม</span></a>` : ""}
+      ${port ? `<a class="port-link${port.locked ? " is-locked" : ""}" href="#/port/${esc(p.key)}"${port.locked ? ' aria-label="ดูพอร์ตเต็ม ต้องใส่รหัส"' : ""}>${port.locked ? icon("lock") : `<img src="${esc(port.small)}" alt="" width="320" height="453" loading="lazy"${port.kept ? " data-kept" : ""}>`}<span>ดูพอร์ตเต็ม</span></a>` : ""}
     </article>`;
   }
 
@@ -234,16 +236,20 @@ window.IR = (function () {
       `<dd>${esc(t)}<span class="small">${by(who, answers.length > 1)}</span></dd>`).join("")}</div>`).join("")}</dl>`;
   }
 
-  // รูปที่โหลดไม่ได้: ไอคอนเปลี่ยนเป็นตัวอักษร ส่วนลิงก์ไปพอร์ตเอาออก
+  // รูปที่โหลดไม่ได้: ไอคอนเปลี่ยนเป็นตัวอักษร ส่วนลิงก์ไปพอร์ตเอาออก ถ้าเป็นรูปในฐานข้อมูลให้เหลือแม่กุญแจ เพราะอาจแค่ต้องใส่รหัสใหม่
   document.addEventListener("error", e => {
     const img = e.target;
     if (!(img instanceof HTMLImageElement)) return;
     if (img.dataset.letter) { const box = img.parentNode; box.classList.add("is-letter"); box.textContent = img.dataset.letter; }
-    else if (img.closest(".port-link")) { img.closest(".rec").classList.remove("has-port"); img.closest(".port-link").remove(); }
+    else if (img.closest(".port-link")) {
+      const a = img.closest(".port-link");
+      a.closest(".rec").classList.remove("has-port");
+      if ("kept" in img.dataset) { a.classList.add("is-locked"); img.outerHTML = icon("lock"); } else a.remove();
+    }
   }, true);
 
   // ฐานข้อมูล: db.js มาแทนค่านี้เมื่อโหลด ถ้าไม่มีไฟล์นั้น ทุกหน้าทำงานแบบไฟล์
-  const db = { on: false, fault: "", ready: start => start() };
+  const db = { on: false, fault: "", ready: start => start(), who: () => "", port: () => null };
 
   return {
     db, FIELDS, VIA, TYPES, MODES, PER, NEXT, ANON, MONTHS, MONTHS_FULL, FACTS, paint,

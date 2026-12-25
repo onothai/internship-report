@@ -367,6 +367,10 @@ select {
 .port-link { display: grid; gap: 8px; font: 500 15px/1.5 var(--ui); text-align: center; }
 .port-link img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); transition: border-color 0.14s; }
 .port-link:hover img { border-color: var(--accent); }
+.port-link.is-locked { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 16px; padding: 8px 16px 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); text-align: left; }
+.port-link.is-locked:hover { border-color: var(--accent); }
+.gate { max-width: 420px; }
+.port-foot { display: grid; gap: 4px; margin-top: 24px; }
 
 .port-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 32px; margin-bottom: 24px; }
 .port-head .lead { margin-top: 4px; }

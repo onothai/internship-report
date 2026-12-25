@@ -238,27 +238,27 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
 
   /* ---------- มีฐานข้อมูล ---------- */
 
-  let busy = false, rows = [];
+  let busy = null, rows = []; // busy คือที่แสดงข้อความของงานที่กำลังทำ
   const at = k => page.querySelector(`[data-${k}]`);
 
   // ทำงานกับฐานข้อมูลทีละอย่าง แล้วดึงข้อมูลล่าสุดมาแสดง   run คืนข้อความที่จะบอกผู้ดูแล
-  async function work(doing, run) {
-    if (busy) return;
-    busy = true;
-    const say = (t, bad) => { at("said-db").textContent = t; at("said-db").classList.toggle("is-bad", !!bad); };
+  async function work(doing, run, box = at("said-db")) {
+    const say = (t, bad) => { box.textContent = t; box.classList.toggle("is-bad", !!bad); };
+    if (busy) { if (busy !== box) say("รอให้งานที่ทำอยู่เสร็จก่อน แล้วกดอีกครั้ง"); return; }
+    busy = box;
     say(doing);
     let text = "", wrong = null;
-    try { text = await run(); } catch (e) { wrong = e; }
+    try { text = await run(say); } catch (e) { wrong = e; }
     try { if (!wrong || !/^(login|off|key)$/.test(wrong.kind)) await load(); } catch (e) { wrong = wrong || e; }
-    busy = false;
+    busy = null;
     if (wrong && wrong.kind === "login") door(wrong.message);
     say(wrong ? wrong.message + (wrong.kind === "off" ? " ตรวจอินเทอร์เน็ต ถ้าไม่ได้ใช้นานเกินหนึ่งสัปดาห์ ให้เข้า supabase.com แล้วกด Resume project" : "") : text, wrong);
     refresh();
-    at("said-db").scrollIntoView({ block: "nearest" }); // รายการสั้นลงแล้วหน้าจะเลื่อน ข้อความนี้ต้องยังเห็น
+    box.scrollIntoView({ block: "nearest" }); // รายการสั้นลงแล้วหน้าจะเลื่อน ข้อความนี้ต้องยังเห็น
   }
 
   async function load() {
-    rows = await DB.rows();
+    [rows] = await Promise.all([DB.rows(), readPorts()]);
     rows.filter(r => r.place && !inFiles.has(r.place.id)).forEach(r => {
       const n = PLACES.findIndex(x => x.id === r.place.id);
       if (n < 0) F.addPlace(r.place); else PLACES[n] = r.place; // อาจเพิ่งแก้
@@ -300,6 +300,7 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
 
   function drawDb() {
     const ok = items.filter(i => i.ok);
+    drawPort();
     at("wait").textContent = items.length ? `มี ${items.length} คน กดเพื่อเปิดอ่าน แก้ได้ทุกช่อง แล้วติ๊กว่าตรวจแล้ว` : "ไม่มีคำตอบที่รอตรวจ";
     at("publish").hidden = !ok.length;
     at("publish").textContent = `ขึ้นเว็บ ${ok.length} คน`;
@@ -324,6 +325,52 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
       const done = await F.copy(paste(fresh.map(placeBlock)));
       at("files").querySelector('[data-said="places"]').textContent = done ? "คัดลอกแล้ว วางต่อจากบรรทัด window.PLACES = [" : "คัดลอกให้ไม่ได้ กดดูก้อนข้อมูลแล้วคัดลอกเอง";
     };
+  }
+
+  // รูปพอร์ต: ตั้งรหัสที่คนอื่นใช้เปิดดู และส่งรูปในเครื่องขึ้นไปเก็บ
+  let ports = null, noPorts = "";
+  const readPorts = () => DB.portList().then(x => { ports = x; }, e => {
+    ports = null;
+    noPorts = e.kind === "setup" ? "ยังใช้รูปพอร์ตไม่ได้ ให้รันไฟล์ supabase/setup.sql ใน SQL Editor อีกครั้ง" : `โหลดรายการรูปพอร์ตไม่ได้ ${e.message}`;
+  });
+  function drawPort() {
+    const has = ports ? Object.entries(ports.pages).filter(([, l]) => l.length) : [], all = has.reduce((n, [, l]) => n + l.length, 0);
+    at("port-do").hidden = !ports;
+    at("port-now").textContent = !ports ? noPorts
+      : all ? `มีรูปของ ${all} คน (${IR.listTh(has.map(([c, l]) => `รหัส ${c} จำนวน ${l.length} คน`))})` : "ยังไม่มีรูปในฐานข้อมูล";
+    at("port-when").textContent = !ports ? ""
+      : ports.set_at ? `ตั้งรหัสดูพอร์ตล่าสุดเมื่อ ${new Date(ports.set_at).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" })}`
+        : "ยังไม่ได้ตั้งรหัสดูพอร์ต จึงยังไม่มีใครเปิดดูบนเว็บได้";
+    at("port-set").textContent = ports && ports.set_at ? "เปลี่ยนรหัส" : "ตั้งรหัส";
+  }
+  const base64 = f => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result.split(",")[1]);
+    r.onerror = () => no(new Error(`อ่านไฟล์ ${f.name} ไม่ได้`));
+    r.readAsDataURL(f);
+  });
+  // 63/2.webp กับ 63/2-s.webp คือรูปเต็มและรูปย่อของคนเดียวกัน   ส่งเฉพาะคนที่ยังไม่มีรูป
+  async function sendPorts(files, say) {
+    const found = new Map();
+    files.forEach(f => {
+      const m = /(\d\d)\/(\d+)(-s)?\.webp$/.exec(f.webkitRelativePath || f.name);
+      if (!m) return;
+      const k = `${m[1]}-${m[2]}`;
+      found.set(k, Object.assign(found.get(k) || { y: Number(m[1]), p: Number(m[2]) }, { [m[3] ? "s" : "b"]: f }));
+    });
+    const pairs = [...found.values()].filter(x => x.s && x.b), list = pairs.filter(x => !(ports.pages[x.y] || []).includes(x.p)), all = list.length;
+    if (!pairs.length) return "ไม่พบรูปพอร์ตในโฟลเดอร์นี้ ต้องมีไฟล์คู่กัน เช่น 63/2.webp กับ 63/2-s.webp";
+    if (!all) return "รูปในโฟลเดอร์นี้มีในฐานข้อมูลครบแล้ว";
+    let n = 0;
+    const next = async () => {
+      for (let x; (x = list.shift());) {
+        await DB.putPort(x.y, x.p, await base64(x.s), await base64(x.b));
+        say(`กำลังส่งรูป ${++n} จาก ${all} คน อย่าเพิ่งปิดหน้านี้`);
+      }
+    };
+    try { await Promise.all([next(), next(), next()]); }
+    catch (e) { list.length = 0; e.message = `ส่งแล้ว ${n} จาก ${all} คน ${e.message} เลือกโฟลเดอร์เดิมอีกครั้งเพื่อส่งที่เหลือ`; throw e; }
+    return `เพิ่มรูปแล้ว ${n} คน`;
   }
 
   // ช่องเข้าสู่ระบบ   การ์ดที่แก้ค้างไว้ยังอยู่ แค่ซ่อนจนเข้าสู่ระบบใหม่
@@ -359,6 +406,15 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
         <section class="cases" data-list><h2>รอตรวจ</h2><p class="lead" data-wait></p><div data-cards></div><div data-lost></div>
           <div class="send go-web"><p class="hint" data-none>ติ๊ก ตรวจแล้ว อย่างน้อยหนึ่งคน แล้วปุ่มขึ้นเว็บจะอยู่ตรงนี้</p><div class="send-row"><button class="btn btn-main" type="button" data-publish hidden></button></div><p class="said" role="status" data-said-db></p></div></section>
         <section class="f-sec"><h2>ขึ้นเว็บแล้ว</h2><div class="send"><div data-live></div></div></section>
+        <section class="f-sec"><h2>รูปพอร์ต</h2><form class="send" data-port novalidate>
+          <div><p data-port-now></p><p data-port-when></p></div>
+          <div class="send" data-port-do>
+          <div class="field"><label for="in-port">รหัสดูพอร์ต</label>
+            <p class="hint" id="in-port-h">อย่างน้อย 8 ตัว ใครรู้รหัสนี้ก็เปิดดูรูปพอร์ตบนเว็บได้ อย่าใช้รหัสเดียวกับบัญชีของคุณ เปลี่ยนเมื่อไร รหัสเดิมใช้ไม่ได้ทันที</p>
+            <input id="in-port" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="in-port-h"></div>
+          <div class="send-row"><button class="btn btn-main" type="submit" data-port-set></button><label class="btn">${icon("plus")}<span>เพิ่มรูปจากโฟลเดอร์ port</span><input class="vh" type="file" webkitdirectory multiple data-port-files></label></div>
+          <p class="said" role="status" data-said-port></p>
+          <p class="hint">ถ้าจะลบรูปของใคร ให้เปิดพอร์ตของคนนั้นในแท็บนี้ขณะล็อกอินอยู่ แล้วกดลบท้ายหน้า <a href="index.html#/people">ไปที่รายชื่อรุ่นพี่</a></p></div></form></section>
         <section class="f-sec" data-copy-box><h2>เก็บสำเนา</h2><div class="send"><p>Supabase แบบฟรีไม่สำรองข้อมูลให้ และหยุดเองเมื่อแทบไม่มีคนใช้หนึ่งสัปดาห์ ถ้ามีสำเนานี้ในโฟลเดอร์ data เว็บจะใช้แทนตอนต่อฐานข้อมูลไม่ได้</p><div class="send" data-files></div></div></section>
         <section class="f-sec"><h2>ส่งมาทาง LINE</h2><div class="send"><p class="hint" id="in-h">ถ้าใครส่งเข้าระบบไม่ได้แล้วส่งข้อความมาแทน วางที่นี่ วางได้หลายคนพร้อมกัน</p>
           <textarea data-in rows="5" aria-label="ข้อความที่ได้รับ" aria-describedby="in-h" placeholder="===== ข้อมูลฝึกงาน รหัส ${y} ====="></textarea>
@@ -370,12 +426,12 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
       const mail = page.querySelector("#in-mail"), pass = page.querySelector("#in-pass"), b = at("door").querySelector("button");
       if (busy) return;
       if (!mail.value.trim() || !pass.value) { door("ใส่อีเมลและรหัสผ่านให้ครบ"); (mail.value.trim() ? pass : mail).focus(); return; }
-      busy = true;
+      busy = b;
       b.textContent = "กำลังเข้าสู่ระบบ";
       try { await DB.login(mail.value.trim(), pass.value); pass.value = ""; await enter(); at("said-db").textContent = ""; }
       catch (err) { door(err.message + (err.kind === "off" ? " ตรวจอินเทอร์เน็ต ถ้าไม่ได้ใช้นานเกินหนึ่งสัปดาห์ ให้เข้า supabase.com แล้วกด Resume project" : "")); }
       b.textContent = "เข้าสู่ระบบ";
-      busy = false;
+      busy = null;
     });
     page.addEventListener("click", e => {
       const hit = s => e.target.closest(s), id = Number((hit("[data-id]") || { dataset: {} }).dataset.id);
@@ -391,6 +447,17 @@ window.COHORTS = (window.COHORTS || []).concat(${c}); // บอกเว็บ�
         at("in").value = "";
         return `เพิ่มแล้ว ${fresh.length} คน${fresh.length < found.length ? ` ข้าม ${found.length - fresh.length} คนที่มีอยู่แล้ว` : ""}`;
       });
+    });
+    at("port").addEventListener("submit", e => {
+      e.preventDefault();
+      const input = page.querySelector("#in-port"), text = input.value.trim();
+      if (text.length < 8) { at("said-port").textContent = "รหัสต้องมีอย่างน้อย 8 ตัว"; at("said-port").classList.add("is-bad"); input.focus(); return; }
+      work("กำลังตั้งรหัส", async () => { await DB.setPortPass(text); return `ตั้งรหัสแล้ว รหัสดูพอร์ตคือ ${text} ส่งให้รุ่นน้องได้เลย`; }, at("said-port"));
+    });
+    at("port-files").addEventListener("change", e => {
+      const files = [...e.target.files];
+      e.target.value = "";
+      if (files.length) work("กำลังอ่านรูป", say => sendPorts(files, say), at("said-port"));
     });
     list = at("cards");
     if (DB.who()) enter().catch(e => door(e.message)); else door();
